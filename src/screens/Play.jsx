@@ -7,7 +7,7 @@ const NOTE = 'Tickets will not be available to purchase 3 minutes before the dra
 const LEFT = [22, 50.2, 78.8]   // where the three domes sit on the stage picture (%)
 
 export default function Play({ show, mode, tubes, shown, target, qty, cart, bump, glassRefs, btRef,
-  onMode, onBall, onTube, onQty, onAdd, onDel, onPay, onTicket }) {
+  onMode, onBall, onType, onTube, onQty, onAdd, onDel, onPay, onTicket }) {
   const shut = show.left <= CLOSE, k = show.d.h
   const L = LOTS.find(x => x.k === show.d.lot), last = L.h.filter(x => x <= hrs()).pop()
   const { pos, v, n, ok } = current(tubes, mode), full = mode === 1 && n >= 2
@@ -54,6 +54,21 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
         {mode === 0 ? (n ? <><b>{[...pos].map((p, j) => p + '=' + v[j]).join('  ')}</b> · {n} Single bet{n > 1 ? 's' : ''} · win <em>{inr(WIN[0])}</em> each</> : 'Single: every tube is its own ' + inr(PRICE[0]) + ' bet. Tap a ball.')
           : mode === 1 ? (ok ? <><b>{pos} = {v}</b> · Double · win <em>{inr(WIN[1])}</em></> : 'Double: fill any two tubes (AB, AC or BC).')
             : (ok ? <><b>ABC = {v}</b> · Triple · win <em>{inr(WIN[2])}</em><small>BOX adds {pm.join(' ')}</small></> : 'Triple: fill all three tubes. BOX adds every order.')}
+      </div>
+
+      {/* type the number directly: one digit per box */}
+      <div className="typein">
+        <small>Type your number</small>
+        <div>{['A', 'B', 'C'].map((l, i) => {
+          const off = mode === 1 && n >= 2 && tubes[i] === null
+          return <label key={l} className={'tbox' + (tubes[i] !== null ? ' on' : '') + (off ? ' off' : '')}><em>{l}</em>
+            <input inputMode="numeric" pattern="[0-9]*" maxLength={1} disabled={off || shut} value={tubes[i] ?? ''} aria-label={'Digit for ' + l}
+              onFocus={e => e.target.select()}
+              onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); onType(i, v === '' ? null : +v)
+                if (v !== '') { const nx = e.target.closest('.typein').querySelectorAll('input:not(:disabled)'); const all = [...nx]; const j = all.indexOf(e.target); if (all[j + 1]) all[j + 1].focus(); else e.target.blur() } }} />
+          </label>
+        })}</div>
+        <small className="or">or tap the balls below</small>
       </div>
 
       <div className="tray gl">

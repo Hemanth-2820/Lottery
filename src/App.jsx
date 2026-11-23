@@ -168,6 +168,13 @@ export default function App({ user = 'player@example.com', onLogout }) {
     await fly(ballHTML(d, 50), el, glassRefs.current[i], 1.3, 420)
     if (tubesRef.current[i] === d) setShown(s => { const c = [...s]; c[i] = d; return c })
   }
+  // player types a digit (0-9) in box A, B or C; empty box clears that tube
+  const typeDigit = (i, d) => {
+    const t = [...tubesRef.current]
+    if (d !== null && mode === 1 && t[i] === null && t.filter(x => x !== null).length >= 2) return toast('Double uses two boxes. Clear one first.')
+    t[i] = d; setTubes(t); setShown(s => { const c = [...s]; c[i] = d; return c })
+    const free = t.indexOf(null); setTarget(free < 0 ? i : free)
+  }
   const tapTube = i => {
     if (tubesRef.current[i] !== null) { setTubes(tubesRef.current.map((x, j) => j === i ? null : x)); setShown(s => s.map((x, j) => j === i ? null : x)) }
     setTarget(i)
@@ -283,7 +290,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
         <Home tick={st === 'home' ? now : 0} liveRef={liveRef} led={led} machSpin={machSpin} onShake={shake} onPlay={() => { setSel(null); go('play') }} onPick={pickShow} />
         <Result tick={st === 'res' ? now : 0} tickets={tickets} published={published} rsel={rsel} drawing={drawing} onSelect={setRsel} onDemo={isLive ? null : demoPublish} />
         <Play tick={st === 'play' ? now : 0} show={show} mode={mode} tubes={tubes} shown={shown} target={target} qty={qty} cart={cart} bump={bump} glassRefs={glassRefs} btRef={btRef}
-          onMode={pickMode} onBall={pickBall} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines}
+          onMode={pickMode} onBall={pickBall} onType={typeDigit} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines}
           onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onTicket={() => go('tix')} />
         <Tickets tick={st === 'tix' ? now : 0} cart={cart} tickets={tickets} show={show} drawing={drawing} onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onOpen={openTicket} onDemo={isLive ? null : demoPublish} onPlay={() => go('play')} />
       </div></div>

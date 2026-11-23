@@ -739,6 +739,20 @@ body{position:fixed;inset:0;overscroll-behavior:none;touch-action:manipulation;-
 /* bowl: still balls only (moving ball layer removed) */
 #live{display:none!important}
 
+/* type-in number boxes on the Play screen */
+.typein{display:flex;flex-direction:column;align-items:center;gap:8px;margin:4px 0 10px}
+.typein>small{font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#ffd23f}
+.typein>small.or{font-size:11px;letter-spacing:.5px;text-transform:none;font-weight:600;color:#cbb8f2}
+.typein>div{display:flex;gap:14px}
+.tbox{position:relative;display:block}
+.tbox em{position:absolute;left:50%;top:-9px;transform:translateX(-50%);z-index:1;padding:0 8px;border-radius:99px;font:800 11px var(--mono);font-style:normal;color:#fff;background:#7a2fd0}
+.tbox:nth-child(1) em{background:#e8203a}.tbox:nth-child(2) em{background:#e89a10}.tbox:nth-child(3) em{background:#1a6be8}
+.tbox input{width:64px;height:68px;border-radius:18px;border:2px solid rgba(190,145,255,.45);background:rgba(15,4,40,.75);color:#fff;text-align:center;font:800 34px var(--mono);outline:0;caret-color:#ffd23f;transition:border-color .15s,box-shadow .15s}
+.tbox input:focus{border-color:#ffd23f;box-shadow:0 0 0 4px rgba(255,210,63,.18)}
+.tbox.on input{border-color:#ffd23f;color:#ffd23f;box-shadow:0 0 16px rgba(255,210,63,.35)}
+.tbox.off{opacity:.35}
+
+
 
 
 
