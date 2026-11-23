@@ -37,7 +37,8 @@ export default function App({ user = 'player@example.com', onLogout }) {
   const now = useNow()                                                // tick every second
   // ---- which screen ----
   const [st, setSt] = useState('home'), stRef = useRef('home')
-  const go = s => { stRef.current = s; setSt(s) }
+  const stack = useRef([])                                    // screens visited, for the phone's Back button
+  const go = s => { if (s !== stRef.current) stack.current.push(stRef.current); stRef.current = s; setSt(s) }
   // ---- booking ----
   const [sel, setSel] = useState(null)                       // show tapped on a card: {lot, h}
   const [mode, setMode] = useState(0)                        // 0 Single, 1 Double, 2 Triple
@@ -134,6 +135,23 @@ export default function App({ user = 'player@example.com', onLogout }) {
     refresh(); const t = setInterval(() => { if (!document.hidden) refresh() }, 25000); return () => clearInterval(t)
   }, [user])
   const [rcpt, setRcpt] = useState(false)
+  // Phone Back button: close the open sheet/receipt first, then go to the previous screen, and only leave the app from Home.
+  const backRef = useRef({}); backRef.current = { sheet, rcpt }
+  useEffect(() => {
+    const guard = () => history.pushState({ mg: 1 }, '')
+    guard()
+    const onBack = () => {
+      const b = backRef.current
+      if (b.rcpt) setRcpt(false)
+      else if (b.sheet) setSheet(null)
+      else if (stack.current.length) { const prev = stack.current.pop(); stRef.current = prev; setSt(prev) }
+      else if (stRef.current !== 'home') { stRef.current = 'home'; setSt('home') }
+      else { history.back(); return }          // on Home with nothing open: let the phone close the app
+      guard()
+    }
+    addEventListener('popstate', onBack)
+    return () => removeEventListener('popstate', onBack)
+  }, [])
   const [toastS, setToastS] = useState({ m: '', on: false }), toastT = useRef()
   const [led, setLed] = useState(null), [machSpin, setMachSpin] = useState(false)
 
