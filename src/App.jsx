@@ -13,7 +13,6 @@ const Home = memo(HomeS, same), Play = memo(PlayS, same), Result = memo(ResultS,
 import { ballHTML, fly } from './components/Ball.jsx'
 import { LOGO } from './art.js'
 import { useAnimatedNumber, useNow, useStateRef } from './hooks/hooks.js'
-import useMachine from './hooks/useMachine.js'
 import useSkies from './hooks/useSkies.js'
 import { CLOSE, PRICE, current, dayKey, hrs, inr, ist, latestSlot, lbl, past, perms, resolveShow, resultOf, settle, sh12, slotKey, wait } from './lib/lottery.js'
 import { api, isLive } from './lib/api.js'
@@ -138,7 +137,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
   const [led, setLed] = useState(null), [machSpin, setMachSpin] = useState(false)
 
   const liveRef = useRef(), fxRef = useRef(), btRef = useRef(), glassRefs = useRef([]), mixRef = useRef(.5)
-  const burst = useMachine(liveRef, mixRef)
+  const burst = () => {}   // moving balls removed: the bowl picture already has balls in it (keeps the app fast)
   useSkies(stRef)
 
   const show = resolveShow(sel)
