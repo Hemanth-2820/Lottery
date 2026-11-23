@@ -1,7 +1,7 @@
 import React from 'react'
 import Ball from '../components/Ball.jsx'
 import { FlipClock } from '../components/Clocks.jsx'
-import { CLOSE, LOTS, PRICE, WIN, closeLbl, current, hms, hrs, inr, lbl, past, perms, sh12, skyElev, skyMode, stakePrice, stakeWin } from '../lib/lottery.js'
+import { CLOSE, LOTS, PRICE, STAKE, WIN, closeLbl, current, hms, hrs, inr, lbl, past, perms, sh12, skyElev, skyMode, stakePrice, stakeWin } from '../lib/lottery.js'
 
 const NOTE = 'Tickets will not be available to purchase 3 minutes before the draw  ★  '
 const LEFT = [22, 50.2, 78.8]   // where the three domes sit on the stage picture (%)
@@ -37,14 +37,12 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
       </div>
       <div className="pclosed">Booking closed for this draw. Tickets stop 3 minutes before the draw.</div>
 
-      {/* ticket price levels: ₹12 (normal), ₹25, ₹60 */}
-      <div className="stakes">
-        <small>Ticket price</small>
-        <div>
-          {['₹12', '₹25', '₹60'].map((label, idx) => (
-            <button key={idx} type="button" className={idx === stake ? 'on' : ''} onClick={() => onStake && onStake(idx)}>{label}</button>
-          ))}
-        </div>
+      <div className="stk">
+        <div className="stk-hd"><b>Ticket price</b><small>Higher price, bigger prize</small></div>
+        <div className="stk-seg">{STAKE.map((_, i) => (
+          <button key={i} className={i === stake ? 'on' : ''} onClick={() => onStake(i)}>
+            <b>{inr(stakePrice(1, i))}</b><small>{['Normal', '2× prize', '5× prize'][i]}</small>
+          </button>))}</div>
       </div>
 
       <div className="lamps" id="lamps">
@@ -69,18 +67,19 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
       </div>
 
       {/* type the number directly: one digit per box */}
-      <div className="typein">
-        <small>Type your number</small>
-        <div>{['A', 'B', 'C'].map((l, i) => {
+      <div className="tin">
+        <div className="tin-hd"><b>Type your number</b><small>{mode === 0 ? 'Fill any box' : mode === 1 ? 'Fill any 2 boxes' : 'Fill all 3 boxes'}</small></div>
+        <div className="tin-row">{['A', 'B', 'C'].map((l, i) => {
           const off = mode === 1 && n >= 2 && tubes[i] === null
-          return <label key={l} className={'tbox' + (tubes[i] !== null ? ' on' : '') + (off ? ' off' : '')}><em>{l}</em>
-            <input inputMode="numeric" pattern="[0-9]*" maxLength={1} disabled={off || shut} value={tubes[i] ?? ''} aria-label={'Digit for ' + l}
+          return <label key={l} className={'tin-box b' + i + (tubes[i] !== null ? ' on' : '') + (off ? ' off' : '')}>
+            <em>{l}</em>
+            <input inputMode="numeric" pattern="[0-9]*" maxLength={1} placeholder="–" disabled={off || shut} value={tubes[i] ?? ''} aria-label={'Digit for ' + l}
               onFocus={e => e.target.select()}
               onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); onType(i, v === '' ? null : +v)
-                if (v !== '') { const nx = e.target.closest('.typein').querySelectorAll('input:not(:disabled)'); const all = [...nx]; const j = all.indexOf(e.target); if (all[j + 1]) all[j + 1].focus(); else e.target.blur() } }} />
+                if (v !== '') { const all = [...e.target.closest('.tin').querySelectorAll('input:not(:disabled)')]; const j = all.indexOf(e.target); if (all[j + 1]) all[j + 1].focus(); else e.target.blur() } }} />
           </label>
         })}</div>
-        <small className="or">or tap the balls below</small>
+        <div className="tin-or"><i /><span>or tap a ball</span><i /></div>
       </div>
 
       <div className="tray gl">

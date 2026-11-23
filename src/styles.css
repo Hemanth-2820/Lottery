@@ -739,25 +739,29 @@ body{position:fixed;inset:0;overscroll-behavior:none;touch-action:manipulation;-
 /* bowl: still balls only (moving ball layer removed) */
 #live{display:none!important}
 
-/* type-in number boxes on the Play screen */
-.typein{display:flex;flex-direction:column;align-items:center;gap:8px;margin:4px 0 10px}
-.typein>small{font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#ffd23f}
-.typein>small.or{font-size:11px;letter-spacing:.5px;text-transform:none;font-weight:600;color:#cbb8f2}
-.typein>div{display:flex;gap:14px}
-.tbox{position:relative;display:block}
-.tbox em{position:absolute;left:50%;top:-9px;transform:translateX(-50%);z-index:1;padding:0 8px;border-radius:99px;font:800 11px var(--mono);font-style:normal;color:#fff;background:#7a2fd0}
-.tbox:nth-child(1) em{background:#e8203a}.tbox:nth-child(2) em{background:#e89a10}.tbox:nth-child(3) em{background:#1a6be8}
-.tbox input{width:64px;height:68px;border-radius:18px;border:2px solid rgba(190,145,255,.45);background:rgba(15,4,40,.75);color:#fff;text-align:center;font:800 34px var(--mono);outline:0;caret-color:#ffd23f;transition:border-color .15s,box-shadow .15s}
-.tbox input:focus{border-color:#ffd23f;box-shadow:0 0 0 4px rgba(255,210,63,.18)}
-.tbox.on input{border-color:#ffd23f;color:#ffd23f;box-shadow:0 0 16px rgba(255,210,63,.35)}
-.tbox.off{opacity:.35}
-
-/* ticket price levels ₹12 / ₹25 / ₹60 */
-.stakes{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px}
-.stakes>small{font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#ffd23f;white-space:nowrap}
-.stakes>div{display:flex;gap:8px;flex:1;max-width:300px}
-.stakes button{flex:1;height:40px;border-radius:99px;border:1.5px solid rgba(190,145,255,.4);background:rgba(15,4,40,.6);color:#fff;font:800 16px var(--mono)}
-.stakes button.on{border-color:#ffd23f;color:#2a1000;background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);box-shadow:0 0 14px rgba(255,200,40,.5)}
+/* ===== ticket price + type-in: redesigned ===== */
+.stk,.tin{width:100%;box-sizing:border-box;padding:12px 14px 14px;border-radius:20px;background:linear-gradient(180deg,rgba(60,18,120,.55),rgba(20,6,50,.65));border:1px solid rgba(255,210,63,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.stk{margin:0 0 12px}.tin{margin:2px 0 12px}
+.stk-hd,.tin-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.stk-hd b,.tin-hd b{font-size:15px;font-weight:800;color:#fff}
+.stk-hd small,.tin-hd small{font-size:12px;color:#cbb8f2}
+.stk-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:16px;background:rgba(0,0,0,.35)}
+.stk-seg button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 4px;border:0;border-radius:12px;background:none;color:#e6d8ff;transition:background .2s,color .2s}
+.stk-seg button b{font:800 19px var(--mono)}
+.stk-seg button small{font-size:11px;font-weight:700;opacity:.75}
+.stk-seg button.on{background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);color:#2a1000;box-shadow:0 4px 14px rgba(255,190,40,.4)}
+.stk-seg button.on small{opacity:.85}
+.tin-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tin-box{position:relative;display:flex;flex-direction:column;align-items:center;padding:8px 0 6px;border-radius:16px;background:rgba(0,0,0,.35);border:2px solid rgba(190,145,255,.3);transition:border-color .15s,box-shadow .15s}
+.tin-box em{font:800 12px var(--mono);font-style:normal;color:#fff;padding:2px 10px;border-radius:99px}
+.tin-box.b0 em{background:#e8203a}.tin-box.b1 em{background:#e08a00}.tin-box.b2 em{background:#1a6be8}
+.tin-box input{width:100%;height:52px;border:0;outline:0;background:none;text-align:center;color:#fff;font:800 36px var(--mono);caret-color:#ffd23f}
+.tin-box input::placeholder{color:rgba(255,255,255,.25)}
+.tin-box:focus-within{border-color:#ffd23f;box-shadow:0 0 0 4px rgba(255,210,63,.15)}
+.tin-box.on{border-color:#ffd23f;box-shadow:0 0 16px rgba(255,210,63,.3)}.tin-box.on input{color:#ffd23f}
+.tin-box.off{opacity:.35}
+.tin-or{display:flex;align-items:center;gap:10px;margin-top:12px;color:#bfaee9;font-size:12px;font-weight:600}
+.tin-or i{flex:1;height:1px;background:rgba(255,255,255,.15)}
 
 
 
