@@ -752,6 +752,14 @@ body{position:fixed;inset:0;overscroll-behavior:none;touch-action:manipulation;-
 .tbox.on input{border-color:#ffd23f;color:#ffd23f;box-shadow:0 0 16px rgba(255,210,63,.35)}
 .tbox.off{opacity:.35}
 
+/* ticket price levels ₹12 / ₹25 / ₹60 */
+.stakes{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px}
+.stakes>small{font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#ffd23f;white-space:nowrap}
+.stakes>div{display:flex;gap:8px;flex:1;max-width:300px}
+.stakes button{flex:1;height:40px;border-radius:99px;border:1.5px solid rgba(190,145,255,.4);background:rgba(15,4,40,.6);color:#fff;font:800 16px var(--mono)}
+.stakes button.on{border-color:#ffd23f;color:#2a1000;background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);box-shadow:0 0 14px rgba(255,200,40,.5)}
+
+
 
 
 

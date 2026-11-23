@@ -14,7 +14,7 @@ import { ballHTML, fly } from './components/Ball.jsx'
 import { LOGO } from './art.js'
 import { useAnimatedNumber, useNow, useStateRef } from './hooks/hooks.js'
 import useSkies from './hooks/useSkies.js'
-import { CLOSE, PRICE, current, dayKey, hrs, inr, ist, latestSlot, lbl, past, perms, resolveShow, resultOf, settle, sh12, slotKey, wait } from './lib/lottery.js'
+import { CLOSE, PRICE, current, dayKey, hrs, inr, ist, latestSlot, lbl, past, perms, resolveShow, resultOf, settle, sh12, slotKey, stakePrice, wait } from './lib/lottery.js'
 import { api, isLive } from './lib/api.js'
 
 const TTL = { res: 'Result', play: 'Pick numbers', tix: 'My tickets' }, IDX = { home: 0, res: 1, play: 2, tix: 3 }
@@ -45,6 +45,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
   const [shown, setShown] = useState(NONE)                   // balls that have landed in the domes
   const [target, setTarget] = useState(0)
   const [qty, setQty] = useState(1)
+  const [stake, setStake] = useState(0)                       // ticket price level: 0 = ₹12, 1 = ₹25, 2 = ₹60
   const [cart, setCart, cartRef] = useStateRef([])           // [{pos, v, q, price}]
   const [bump, setBump] = useState(0)
   // ---- wallet ----
@@ -183,12 +184,12 @@ export default function App({ user = 'player@example.com', onLogout }) {
     const { pos, v, ok } = current(tubesRef.current, mode); if (!ok) return
     if (mode !== 2) box = false
     const q = qty
-    const list = mode === 0 ? [...pos].map((p, j) => ({ pos: p, v: v[j], price: PRICE[0] })) : (box ? perms(v) : [v]).map(x => ({ pos, v: x, price: PRICE[mode] }))
+    const s = stake, list = mode === 0 ? [...pos].map((p, j) => ({ pos: p, v: v[j], s, price: stakePrice(1, s) })) : (box ? perms(v) : [v]).map(x => ({ pos, v: x, s, price: stakePrice(mode + 1, s) }))
     tubesRef.current.forEach((d, i) => { if (d !== null) fly(ballHTML(d, 66), glassRefs.current[i], btRef.current, .3, 480 + i * 90) })
     setTubes(NONE); setShown(NONE); setTarget(0); setQty(1)
     toast(box ? `Boxed ${v}: ${list.length} numbers added` : list.length > 1 ? list.length + ' Single bets added' : `${pos} ${v} added`)
     setTimeout(() => {
-      setCart(cur => { const next = cur.map(c => ({ ...c })); list.forEach(x => { const ex = next.find(c => c.pos === x.pos && c.v === x.v); ex ? ex.q += q : next.push({ ...x, q }) }); return next })
+      setCart(cur => { const next = cur.map(c => ({ ...c })); list.forEach(x => { const ex = next.find(c => c.pos === x.pos && c.v === x.v && (c.s || 0) === x.s); ex ? ex.q += q : next.push({ ...x, q }) }); return next })
       setBump(b => b + 1)
     }, 520)
   }
@@ -199,7 +200,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
     if (walletRef.current < t) { toast('Low balance. Add money to continue.'); return setSheet('w') }
     if (isLive) {
       try {
-        const res = await api('book', { lot: show.d.lot, h: show.d.h, items })
+        const res = await api('book', { lot: show.d.lot, h: show.d.h, items: items.map(({ pos, v, q, s }) => ({ pos, v, q, s: s || 0 })) })
         changeWallet(res.wallet)
         const tk = { id: res.ticket.code, lot: res.ticket.lot, h: res.ticket.h, day: res.ticket.day, time: lbl(res.ticket.h), items: res.ticket.items, t: res.ticket.total, status: 'wait' }
         setTickets([tk, ...ticketsRef.current]); setOrder(tk)
@@ -290,7 +291,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
         <Home tick={st === 'home' ? now : 0} liveRef={liveRef} led={led} machSpin={machSpin} onShake={shake} onPlay={() => { setSel(null); go('play') }} onPick={pickShow} />
         <Result tick={st === 'res' ? now : 0} tickets={tickets} published={published} rsel={rsel} drawing={drawing} onSelect={setRsel} onDemo={isLive ? null : demoPublish} />
         <Play tick={st === 'play' ? now : 0} show={show} mode={mode} tubes={tubes} shown={shown} target={target} qty={qty} cart={cart} bump={bump} glassRefs={glassRefs} btRef={btRef}
-          onMode={pickMode} onBall={pickBall} onType={typeDigit} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines}
+          stake={stake} onStake={setStake} onMode={pickMode} onBall={pickBall} onType={typeDigit} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines}
           onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onTicket={() => go('tix')} />
         <Tickets tick={st === 'tix' ? now : 0} cart={cart} tickets={tickets} show={show} drawing={drawing} onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onOpen={openTicket} onDemo={isLive ? null : demoPublish} onPlay={() => go('play')} />
       </div></div>

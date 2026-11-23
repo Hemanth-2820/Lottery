@@ -55,6 +55,11 @@ function addMoney(int $uid, float $amt, string $type, ?string $ref = null): void
 function today(): string { return date('Y-m-d'); }
 function secsTo(string $day, int $h): int { return strtotime("$day $h:00:00") - time(); }
 
+// ticket price levels ₹12 / ₹25 / ₹60: price and prize grow by the same ratio (exact fractions)
+const STAKE = [[1, 1], [25, 12], [5, 1]];
+function stakePrice(int $n, int $s): int { $k = STAKE[$s] ?? STAKE[0]; return (int)round(PRICE[$n] * $k[0] / $k[1]); }
+function stakeWin(int $w, int $s): int { $k = STAKE[$s] ?? STAKE[0]; return intdiv($w * $k[0], $k[1]); }
+
 // ----- game rules (same as the app's lottery.js) -----
 // one ticket line {pos:"AB", v:"35", q:2} against a result like "335"
 function lineWin(array $x, string $r): int {
@@ -63,7 +68,7 @@ function lineWin(array $x, string $r): int {
   $n = strlen($x['pos']); $w = 0;
   if ($n < 3) { if (!in_array(false, $hit, true)) $w = WIN[$n]; }
   else $w = !in_array(false, $hit, true) ? WIN[3] : ($hit[1] && $hit[2] ? WIN_LAST2 : ($hit[2] ? WIN_LAST1 : 0));
-  return $w * (int)$x['q'];
+  return stakeWin($w, (int)($x['s'] ?? 0)) * (int)$x['q'];
 }
 
 function randomCode(int $len): string { $a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $s = ''; for ($i = 0; $i < $len; $i++) $s .= $a[random_int(0, strlen($a) - 1)]; return $s; }
