@@ -59,9 +59,10 @@ function secsTo(string $day, int $h): int { return strtotime("$day $h:00:00") - 
 // ticket price levels as [multiply, divide] of the base price/prize. 0 = normal (Single ₹12, Double ₹12, Triple ₹30).
 // 1 and 2 are old levels kept only so old tickets still pay correctly. 3 = Triple ₹25 (wins ₹12,500), 4 = Triple ₹60 (wins ₹30,000).
 const STAKE = [[1, 1], [25, 12], [5, 1], [5, 6], [2, 1]];
+const STAKE_W = [[1, 1], [25, 12], [5, 1], [2, 3], [2, 1]];   // prize ratio per level (Triple ₹25 wins ₹10,000)
 const STAKE_OK = [1 => [0], 2 => [0], 3 => [0, 3, 4]];   // which levels each ticket type can be booked at now
 function stakePrice(int $n, int $s): int { $k = STAKE[$s] ?? STAKE[0]; return (int)round(PRICE[$n] * $k[0] / $k[1]); }
-function stakeWin(int $w, int $s): int { $k = STAKE[$s] ?? STAKE[0]; return intdiv($w * $k[0], $k[1]); }
+function stakeWin(int $w, int $s): int { $k = STAKE_W[$s] ?? STAKE_W[0]; return intdiv($w * $k[0], $k[1]); }
 
 // ----- game rules (same as the app's lottery.js) -----
 // one ticket line {pos:"AB", v:"35", q:2} against a result like "335"

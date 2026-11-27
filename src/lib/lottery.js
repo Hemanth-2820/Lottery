@@ -15,7 +15,8 @@ export const LAST = [500, 50]       // Triple: last two digits / last digit matc
 // 0 = normal (Single ₹12, Double ₹12, Triple ₹30); 1, 2 = old levels (old tickets only); 3 = Triple ₹25; 4 = Triple ₹60
 export const STAKE = [[1, 1], [25, 12], [5, 1], [5, 6], [2, 1]]
 export const stakePrice = (n, s = 0) => Math.round(PRICE[n - 1] * STAKE[s][0] / STAKE[s][1])          // n = 1 Single, 2 Double, 3 Triple
-export const stakeWin = (base, s = 0) => Math.floor(base * STAKE[s][0] / STAKE[s][1])
+export const STAKE_W = [[1, 1], [25, 12], [5, 1], [2, 3], [2, 1]]   // prize ratio per level (Triple ₹25 wins ₹10,000)
+export const stakeWin = (base, s = 0) => Math.floor(base * STAKE_W[s][0] / STAKE_W[s][1])
 // TODO: put the owner's real UPI ID and display name here. Wallet recharges are paid to this ID.
 export const UPI = { id: 'yourupi@bank', name: 'Murugan' }
 export const UPIS = []              // all UPI IDs the owner turned on (from the server)
