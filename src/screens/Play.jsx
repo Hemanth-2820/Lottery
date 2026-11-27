@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import Ball from '../components/Ball.jsx'
 import { FlipClock } from '../components/Clocks.jsx'
 import { CLOSE, LOTS, PRICE, STAKE, WIN, closeLbl, current, hms, hrs, inr, lbl, past, perms, sh12, skyElev, skyMode, stakePrice, stakeWin } from '../lib/lottery.js'
@@ -7,7 +7,7 @@ const NOTE = 'Tickets will not be available to purchase 3 minutes before the dra
 const LEFT = [22, 50.2, 78.8]   // where the three domes sit on the stage picture (%)
 
 export default function Play({ show, mode, tubes, shown, target, qty, cart, bump, glassRefs, btRef,
-  stake = 0, onStake, onMode, onBall, onType, onTube, onQty, onAdd, onDel, onPay, onTicket }) {
+  stake = 0, onStake, onMode, onBall, onType, onTube, onQty, onAdd, onAddRow, onDel, onPay, onTicket }) {
   const shut = show.left <= CLOSE, k = show.d.h
   const L = LOTS.find(x => x.k === show.d.lot), last = L.h.filter(x => x <= hrs()).pop()
   const { pos, v, n, ok } = current(tubes, mode), full = mode === 1 && n >= 2
@@ -18,6 +18,12 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
   const count = cart.reduce((a, x) => a + x.q, 0), total = cart.reduce((a, x) => a + x.q * (x.price ?? PRICE[x.pos.length - 1]), 0)
   // spark position on the fuse: 0-86% is time until booking closes (3 h scale), the last 14% is the closed zone
   const fuse = (shut ? .86 + .14 * (1 - show.left / CLOSE) : .86 * (1 - Math.min(1, (show.left - CLOSE) / 10800))) * 100
+
+  const [dg, setDg] = useState({})
+  const digs = r => dg[r] || Array(r.length).fill('')
+  const setDig = (r, j, v) => setDg(o => { const a = [...(o[r] || Array(r.length).fill(''))]; a[j] = v; return { ...o, [r]: a } })
+  const guess = rows => setDg(o => { const n = { ...o }; rows.forEach(r => { n[r] = [...r].map(() => String(Math.floor(Math.random() * 10))) }); return n })
+  const addRow = (r, box, e) => { const d = digs(r); if (d.some(x => x === '')) return; onAddRow(r, d.join(''), box, e.currentTarget); setDg(o => ({ ...o, [r]: Array(r.length).fill('') })) }
 
   return (
     <section className={'st' + (shut ? ' lock' : '')} id="s-play">
@@ -45,46 +51,38 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
           </button>))}</div>
       </div>
 
-      <div className="lamps" id="lamps">
-        {[['Single ' + inr(p1), 'A, B or C · win ' + inr(w1)], ['Double ' + inr(p2), 'AB, AC, BC · win ' + inr(w2)], ['Triple ' + inr(p3), 'ABC · win ' + inr(w3)]].map(([t, s], i) =>
-          <button key={i} className={i === mode ? 'on' : ''} onClick={() => onMode(i)}><b>{t}</b>{s}</button>)}
-      </div>
-
-      <div className="tubes" id="tubes">
-        {['A', 'B', 'C'].map((l, i) => (
-          <div key={l} className={'tube' + (!full && i === target && tubes[i] === null ? ' tg' : '')} style={{ left: LEFT[i] + '%', opacity: full && tubes[i] === null ? .35 : 1 }} onClick={() => onTube(i)}>
-            <button className="glass" aria-label={'Dome ' + l} ref={el => (glassRefs.current[i] = el)}>
-              {shown[i] !== null && <Ball n={shown[i]} size={66} cls="land" />}
-            </button>
+      {/* vertical bet cards: Single / Double / Triple, each row typed directly */}
+      {[['Single', p1, w1, ['A', 'B', 'C']], ['Double', p2, w2, ['AB', 'AC', 'BC']], ['Triple', p3, w3, ['ABC']]].map(([t, pr, w, rows], ci) => (
+        <div key={t} className={'vc vc' + ci}>
+          <div className="vc-hd">
+            <span className="vc-n">{ci + 1}</span>
+            <div className="vc-t"><b>{t}</b><small>{inr(pr)} per number</small></div>
+            <span className="vc-w"><small>WIN</small>{inr(w)}</span>
+            <button className="vc-g" disabled={shut} onClick={() => guess(rows)} aria-label={'Guess ' + t}>🎲</button>
           </div>
-        ))}
-      </div>
-
-      <div className="say">
-        {mode === 0 ? (n ? <><b>{[...pos].map((p, j) => p + '=' + v[j]).join('  ')}</b> · {n} Single bet{n > 1 ? 's' : ''} · win <em>{inr(w1)}</em> each</> : 'Single: every tube is its own ' + inr(p1) + ' bet. Tap a ball.')
-          : mode === 1 ? (ok ? <><b>{pos} = {v}</b> · Double · win <em>{inr(w2)}</em></> : 'Double: fill any two tubes (AB, AC or BC).')
-            : (ok ? <><b>ABC = {v}</b> · Triple · win <em>{inr(w3)}</em><small>BOX adds {pm.join(' ')}</small></> : 'Triple: fill all three tubes. BOX adds every order.')}
-      </div>
-
-      {/* type the number directly: one digit per box */}
-      <div className="tin">
-        <div className="tin-hd"><b>Type your number</b><small>{mode === 0 ? 'Fill any box' : mode === 1 ? 'Fill any 2 boxes' : 'Fill all 3 boxes'}</small></div>
-        <div className="tin-row">{['A', 'B', 'C'].map((l, i) => {
-          const off = mode === 1 && n >= 2 && tubes[i] === null
-          return <label key={l} className={'tin-box b' + i + (tubes[i] !== null ? ' on' : '') + (off ? ' off' : '')}>
-            <em>{l}</em>
-            <input inputMode="numeric" pattern="[0-9]*" maxLength={1} placeholder="–" disabled={off || shut} value={tubes[i] ?? ''} aria-label={'Digit for ' + l}
-              onFocus={e => e.target.select()}
-              onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); onType(i, v === '' ? null : +v)
-                if (v !== '') { const all = [...e.target.closest('.tin').querySelectorAll('input:not(:disabled)')]; const j = all.indexOf(e.target); if (all[j + 1]) all[j + 1].focus(); else e.target.blur() } }} />
-          </label>
-        })}</div>
-        <div className="tin-or"><i /><span>or tap a ball</span><i /></div>
-      </div>
-
-      <div className="tray gl">
-        {[...Array(10)].map((_, d) => <button key={d} className={tubes.includes(d) ? 'sel' : ''} aria-label={'Ball ' + d} onClick={e => onBall(d, e.currentTarget)}><Ball n={d} size={46} /></button>)}
-      </div>
+          {rows.map(r => {
+            const d = digs(r), done = d.every(x => x !== '')
+            const pm = r.length === 3 && done ? perms(d.join('')) : []
+            return (
+              <div key={r} className={'vr' + (r.length === 3 ? ' tri' : '')}>
+                <div className="vr-in">
+                  <span className="vr-tags">{[...r].map(l => <i key={l} className={'vt t' + 'ABC'.indexOf(l)}>{l}</i>)}</span>
+                  <span className="vr-boxes">{d.map((x, j) => (
+                    <input key={j} className={'vb' + (x !== '' ? ' on' : '')} inputMode="numeric" pattern="[0-9]*" maxLength={1} placeholder="–" value={x} disabled={shut}
+                      aria-label={r[j] + ' digit'} onFocus={e => e.target.select()}
+                      onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); setDig(r, j, v)
+                        if (v !== '') { const nx = e.target.parentNode.children[j + 1]; nx ? nx.focus() : e.target.blur() } }} />
+                  ))}</span>
+                </div>
+                <div className="vr-act">
+                  {r.length === 3 && <button className="va bx" disabled={!done || shut} onClick={e => addRow(r, true, e)}>BOX{pm.length ? ` ${pm.length} · ${inr(p3 * pm.length * qty)}` : ''}</button>}
+                  <button className="va" disabled={!done || shut} onClick={e => addRow(r, false, e)}>{done && r.length === 3 ? 'ADD ' + inr(p3 * qty) : 'ADD'}</button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ))}
 
       {/* the player's numbers: wrapped grid (no sideways scrolling), grouped by type, each removable */}
       {cart.length ? (
@@ -109,10 +107,8 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
         </div>
       ) : <div className="perm"><small>Your numbers will show here. You can remove any of them.</small></div>}
 
-      <div className="act">
+      <div className="act"><span className="act-l">Quantity for each ADD</span>
         <div className="qty gl"><button aria-label="Less" onClick={() => onQty(-1)}>−</button><b>{qty}</b><button aria-label="More" onClick={() => onQty(1)}>+</button></div>
-        <button className="add" disabled={!ok} onClick={() => onAdd(false)}>{ok ? 'ADD ' + inr(cost) : 'ADD'}</button>
-        {mode === 2 && <button className="add box" disabled={!ok} onClick={() => onAdd(true)}>{ok ? `BOX ${pm.length} · ${inr(p3 * pm.length * qty)}` : 'BOX'}</button>}
       </div>
 
       <div key={bump} className={'bar gl' + (bump ? ' bump' : '')}>
