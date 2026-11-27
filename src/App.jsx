@@ -211,6 +211,18 @@ export default function App({ user = 'player@example.com', onLogout }) {
       setBump(b => b + 1)
     }, 520)
   }
+  // vertical cards: add one row (pos like 'A', 'AB', 'ABC', v like '5', '38', '247')
+  const addRow = (pos, v, box, from) => {
+    const q = qty, s = stake, n = pos.length
+    const list = (n === 3 && box ? perms(v) : [v]).map(x => ({ pos, v: x, s, price: stakePrice(n, s) }))
+    if (from && btRef.current) fly(ballHTML(+v[0], 46), from, btRef.current, .3, 480)
+    setQty(1)
+    toast(box ? `Boxed ${v}: ${list.length} numbers added` : `${pos} ${v} added`)
+    setTimeout(() => {
+      setCart(cur => { const next = cur.map(c => ({ ...c })); list.forEach(x => { const ex = next.find(c => c.pos === x.pos && c.v === x.v && (c.s || 0) === x.s); ex ? ex.q += q : next.push({ ...x, q }) }); return next })
+      setBump(b => b + 1)
+    }, 420)
+  }
   const pay = async () => {
     const items = cartRef.current, t = items.reduce((a, x) => a + x.q * x.price, 0)
     if (!items.length) return toast('Add a number first')
@@ -309,7 +321,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
         <Home tick={st === 'home' ? now : 0} liveRef={liveRef} led={led} machSpin={machSpin} onShake={shake} onPlay={() => { setSel(null); go('play') }} onPick={pickShow} />
         <Result tick={st === 'res' ? now : 0} tickets={tickets} published={published} rsel={rsel} drawing={drawing} onSelect={setRsel} onDemo={isLive ? null : demoPublish} />
         <Play tick={st === 'play' ? now : 0} show={show} mode={mode} tubes={tubes} shown={shown} target={target} qty={qty} cart={cart} bump={bump} glassRefs={glassRefs} btRef={btRef}
-          stake={stake} onStake={setStake} onMode={pickMode} onBall={pickBall} onType={typeDigit} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines}
+          stake={stake} onStake={setStake} onMode={pickMode} onBall={pickBall} onType={typeDigit} onTube={tapTube} onQty={d => setQty(q => Math.min(99, Math.max(1, q + d)))} onAdd={addLines} onAddRow={addRow}
           onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onTicket={() => go('tix')} />
         <Tickets tick={st === 'tix' ? now : 0} cart={cart} tickets={tickets} show={show} drawing={drawing} onDel={i => setCart(c => c.filter((_, j) => j !== i))} onPay={pay} onOpen={openTicket} onDemo={isLive ? null : demoPublish} onPlay={() => go('play')} />
       </div></div>
