@@ -214,8 +214,8 @@ export default function App({ user = 'player@example.com', onLogout }) {
     }, 520)
   }
   // vertical cards: add one row (pos like 'A', 'AB', 'ABC', v like '5', '38', '247')
-  const addRow = (pos, v, box, from) => {
-    const q = qty, s = stake, n = pos.length
+  const addRow = (pos, v, box, from, lvl = 0) => {
+    const q = qty, s = lvl, n = pos.length
     const list = (n === 3 && box ? perms(v) : [v]).map(x => ({ pos, v: x, s, price: stakePrice(n, s) }))
     if (from && btRef.current) fly(ballHTML(+v[0], 46), from, btRef.current, .3, 480)
     setQty(1)

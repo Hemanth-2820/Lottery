@@ -3,6 +3,8 @@ import Ball from '../components/Ball.jsx'
 import { FlipClock } from '../components/Clocks.jsx'
 import { CLOSE, LOTS, PRICE, STAKE, WIN, closeLbl, current, hms, hrs, inr, lbl, past, perms, sh12, skyElev, skyMode, stakePrice, stakeWin } from '../lib/lottery.js'
 
+// every card on the page: [name, price level, rows, colour]
+const CARDS = [['Single', 0, ['A', 'B', 'C'], 0], ['Double', 0, ['AB', 'AC', 'BC'], 1], ['Triple', 3, ['ABC'], 2], ['Triple', 0, ['ABC'], 3], ['Triple', 4, ['ABC'], 4]]
 const NOTE = 'Tickets will not be available to purchase 3 minutes before the draw  ★  '
 const LEFT = [22, 50.2, 78.8]   // where the three domes sit on the stage picture (%)
 
@@ -20,10 +22,11 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
   const fuse = (shut ? .86 + .14 * (1 - show.left / CLOSE) : .86 * (1 - Math.min(1, (show.left - CLOSE) / 10800))) * 100
 
   const [dg, setDg] = useState({})
-  const digs = r => dg[r] || Array(r.length).fill('')
-  const setDig = (r, j, v) => setDg(o => { const a = [...(o[r] || Array(r.length).fill(''))]; a[j] = v; return { ...o, [r]: a } })
-  const guess = rows => setDg(o => { const n = { ...o }; rows.forEach(r => { n[r] = [...r].map(() => String(Math.floor(Math.random() * 10))) }); return n })
-  const addRow = (r, box, e) => { const d = digs(r); if (d.some(x => x === '')) return; onAddRow(r, d.join(''), box, e.currentTarget); setDg(o => ({ ...o, [r]: Array(r.length).fill('') })) }
+  const len = k => k.replace(/\d/g, '').length
+  const digs = r => dg[r] || Array(len(r)).fill('')
+  const setDig = (r, j, v) => setDg(o => { const a = [...(o[r] || Array(len(r)).fill(''))]; a[j] = v; return { ...o, [r]: a } })
+  const guess = rows => setDg(o => { const n = { ...o }; rows.forEach(r => { n[r] = [...r.replace(/\d/g, '')].map(() => String(Math.floor(Math.random() * 10))) }); return n })
+  const addRow = (r, box, e, sl) => { const d = digs(r); if (d.some(x => x === '')) return; onAddRow(r.replace(/\d/g, ''), d.join(''), box, e.currentTarget, sl); setDg(o => ({ ...o, [r]: Array(len(r)).fill('') })) }
 
   return (
     <section className={'st' + (shut ? ' lock' : '')} id="s-play">
@@ -43,46 +46,38 @@ export default function Play({ show, mode, tubes, shown, target, qty, cart, bump
       </div>
       <div className="pclosed">Booking closed for this draw. Tickets stop 3 minutes before the draw.</div>
 
-      <div className="stk">
-        <div className="stk-hd"><b>Ticket price</b><small>Higher price, bigger prize</small></div>
-        <div className="stk-seg">{STAKE.map((_, i) => (
-          <button key={i} className={i === stake ? 'on' : ''} onClick={() => onStake(i)}>
-            <b>{inr(stakePrice(1, i))}</b><small>{['Normal', '2× prize', '5× prize'][i]}</small>
-          </button>))}</div>
-      </div>
-
       {/* vertical bet cards: Single / Double / Triple, each row typed directly */}
-      {[['Single', p1, w1, ['A', 'B', 'C']], ['Double', p2, w2, ['AB', 'AC', 'BC']], ['Triple', p3, w3, ['ABC']]].map(([t, pr, w, rows], ci) => (
-        <div key={t} className={'vc vc' + ci}>
+      {CARDS.map(([t, sl, rows, ci], idx) => { const pr = stakePrice(rows[0].length, sl), w = stakeWin(WIN[rows[0].length - 1], sl); return (
+        <div key={t + sl} className={'vc vc' + ci}>
           <div className="vc-hd">
-            <span className="vc-n">{ci + 1}</span>
+            <span className="vc-n">{idx + 1}</span>
             <div className="vc-t"><b>{t}</b><small>{inr(pr)} per number</small></div>
             <span className="vc-w"><small>WIN</small>{inr(w)}</span>
-            <button className="vc-g" disabled={shut} onClick={() => guess(rows)} aria-label={'Guess ' + t}>🎲</button>
+            <button className="vc-g" disabled={shut} onClick={() => guess(rows.map(r => r + sl))} aria-label={'Guess ' + t}>🎲</button>
           </div>
           {rows.map(r => {
-            const d = digs(r), done = d.every(x => x !== '')
+            const rk = r + sl, d = digs(rk), done = d.every(x => x !== '')
             const pm = r.length === 3 && done ? perms(d.join('')) : []
             return (
-              <div key={r} className={'vr' + (r.length === 3 ? ' tri' : '')}>
+              <div key={rk} className={'vr' + (r.length === 3 ? ' tri' : '')}>
                 <div className="vr-in">
                   <span className="vr-tags">{[...r].map(l => <i key={l} className={'vt t' + 'ABC'.indexOf(l)}>{l}</i>)}</span>
                   <span className="vr-boxes">{d.map((x, j) => (
                     <input key={j} className={'vb' + (x !== '' ? ' on' : '')} inputMode="numeric" pattern="[0-9]*" maxLength={1} placeholder="–" value={x} disabled={shut}
                       aria-label={r[j] + ' digit'} onFocus={e => e.target.select()}
-                      onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); setDig(r, j, v)
+                      onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(-1); setDig(rk, j, v)
                         if (v !== '') { const nx = e.target.parentNode.children[j + 1]; nx ? nx.focus() : e.target.blur() } }} />
                   ))}</span>
                 </div>
                 <div className="vr-act">
-                  {r.length === 3 && <button className="va bx" disabled={!done || shut} onClick={e => addRow(r, true, e)}>BOX{pm.length ? ` ${pm.length} · ${inr(p3 * pm.length * qty)}` : ''}</button>}
-                  <button className="va" disabled={!done || shut} onClick={e => addRow(r, false, e)}>{done && r.length === 3 ? 'ADD ' + inr(p3 * qty) : 'ADD'}</button>
+                  {r.length === 3 && <button className="va bx" disabled={!done || shut} onClick={e => addRow(rk, true, e, sl)}>BOX{pm.length ? ` ${pm.length} · ${inr(pr * pm.length * qty)}` : ''}</button>}
+                  <button className="va" disabled={!done || shut} onClick={e => addRow(rk, false, e, sl)}>{done && r.length === 3 ? 'ADD ' + inr(pr * qty) : 'ADD'}</button>
                 </div>
               </div>
             )
           })}
         </div>
-      ))}
+      ) })}
 
       {/* the player's numbers: wrapped grid (no sideways scrolling), grouped by type, each removable */}
       {cart.length ? (

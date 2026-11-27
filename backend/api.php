@@ -142,8 +142,8 @@ try {
     $clean = []; $total = 0;
     foreach ($items as $x) {
       $pos = (string)($x['pos'] ?? ''); $v = (string)($x['v'] ?? ''); $qty = (int)($x['q'] ?? 0); $st = (int)($x['s'] ?? 0);
-      if ($st < 0 || $st >= count(STAKE)) fail('Bad ticket price');
       if (!in_array($pos, ['A', 'B', 'C', 'AB', 'AC', 'BC', 'ABC'], true) || !preg_match('/^\d{' . strlen($pos) . '}$/', $v) || $qty < 1 || $qty > 99) fail('Bad ticket line');
+      if (!in_array($st, STAKE_OK[strlen($pos)], true)) fail('Bad ticket price');
       $price = stakePrice(strlen($pos), $st); $total += $price * $qty;
       $clean[] = ['pos' => $pos, 'v' => $v, 'q' => $qty, 's' => $st, 'price' => $price];
     }

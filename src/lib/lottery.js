@@ -12,7 +12,8 @@ export const WIN = [100, 1000, 15000]
 export let APPROVAL = 15000       // wins of this size wait for owner approval
 export const LAST = [500, 50]       // Triple: last two digits / last digit match
 // Ticket price levels ₹12 / ₹25 / ₹60: price and prize grow by the same ratio. [top, bottom] = exact fraction, no rounding errors
-export const STAKE = [[1, 1], [25, 12], [5, 1]]
+// 0 = normal (Single ₹12, Double ₹12, Triple ₹30); 1, 2 = old levels (old tickets only); 3 = Triple ₹25; 4 = Triple ₹60
+export const STAKE = [[1, 1], [25, 12], [5, 1], [5, 6], [2, 1]]
 export const stakePrice = (n, s = 0) => Math.round(PRICE[n - 1] * STAKE[s][0] / STAKE[s][1])          // n = 1 Single, 2 Double, 3 Triple
 export const stakeWin = (base, s = 0) => Math.floor(base * STAKE[s][0] / STAKE[s][1])
 // TODO: put the owner's real UPI ID and display name here. Wallet recharges are paid to this ID.
