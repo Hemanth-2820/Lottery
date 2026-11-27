@@ -68,10 +68,12 @@ export default function App({ user = 'player@example.com', onLogout }) {
   const [refUsed, setRefUsed] = useState(() => { try { return localStorage.getItem('l3ref:' + user) || '' } catch { return '' } })
   const [myRefCode, setMyRefCode] = useState(() => { try { return localStorage.getItem('l3refcode:' + user) || '' } catch { return '' } })
 
+  const [meX, setMeX] = useState(null)   // referral progress + withdrawal unlock info from the server
   const refresh = () => {
     if (!isLive) return
     api('me').then(res => {
       if (res.user) {
+        setMeX({ ...res.user, every: res.ref_every || 5, minRc: res.min_recharge || 200, bonus: res.bonus })
         setWallet(res.user.wallet || 0)
         setHeld(res.user.held || 0)
         if (res.user.ref_used) setRefUsed(res.user.ref_used)
@@ -87,7 +89,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
           if (!res.user.ref_used && pend !== res.user.ref_code) {
             api('redeem_ref', { code: pend }).then(r => {
               setRefUsed(pend)
-              toast('🎉 ₹' + (r.bonus || 100) + ' invite bonus added to your wallet')
+              toast('🎉 Invite code applied. Welcome to Murugan!')
               refresh()
             }, x => toast(x.message || 'Could not apply referral bonus'))
           }
@@ -338,7 +340,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
       <div className={'shade' + (sheet || rcpt ? ' on' : '')} onClick={closeAll} />
 
       <div className={'sheet tall' + (sheet === 'w' ? ' on' : '')}>
-        <Wallet shown={walletShown} held={held} recharges={recharges} toast={toast} withdrawals={withdrawals}
+        <Wallet wd={meX?.wd} minRc={meX?.minRc || 200} shown={walletShown} held={held} recharges={recharges} toast={toast} withdrawals={withdrawals}
           onWithdraw={isLive ? (amount, upi) => api('withdraw', { amount, upi }).then(r => { changeWallet(r.wallet); toast(inr(amount) + ' withdrawal requested. The owner will send it to ' + upi); refresh() }, x => { toast(x.message); throw x }) : undefined}
           onRequest={async (amt, utr, upiId) => {
             if (isLive) {
@@ -361,19 +363,19 @@ export default function App({ user = 'player@example.com', onLogout }) {
       </div>
 
       <div className={'sheet tall' + (sheet === 'r' ? ' on' : '')}>
-        <Refer user={user} code={myRefCode} redeemed={refUsed} toast={toast} onRedeem={async c => {
+        <Refer me={meX} user={user} code={myRefCode} redeemed={refUsed} toast={toast} onRedeem={async c => {
           if (isLive) {
             try {
               const r = await api('redeem_ref', { code: c })
               setRefUsed(c)
-              toast('🎉 ₹' + (r.bonus || BONUS) + ' invite bonus added to your wallet')
+              toast('🎉 Code applied. Your friend is one step closer to their bonus')
               refresh()
             } catch (err) {
               toast(err.message || 'Could not redeem code')
             }
           } else {
             try { localStorage.setItem('l3ref:' + user, c) } catch { /* private mode */ }
-            setTimeout(() => { setRefUsed(c); changeWallet(walletRef.current + BONUS); toast('₹' + BONUS + ' referral bonus added to wallet') }, 900)
+            setTimeout(() => { setRefUsed(c); toast('Code applied') }, 900)
           }
         }} />
       </div>

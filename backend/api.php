@@ -82,7 +82,7 @@ try {
     $friends = q('SELECT u.email, x.created_at FROM referrals x JOIN users u ON u.id = x.referee_id WHERE x.referrer_id = ? ORDER BY x.id DESC LIMIT 50', [$u['id']])->fetchAll();
     foreach ($friends as &$f) $f['email'] = substr($f['email'], 0, 1) . '***@' . explode('@', $f['email'])[1];
     out(['ok' => true, 'user' => ['email' => $u['email'], 'role' => $u['role'], 'wallet' => (float)$u['wallet'], 'held' => (float)$held,
-      'ref_code' => $u['ref_code'], 'ref_used' => $ref ?: null, 'friends' => $friends], 'upi' => ['id' => UPI_ID, 'name' => UPI_NAME], 'bonus' => REF_BONUS]);
+      'ref_code' => $u['ref_code'], 'ref_used' => $ref ?: null, 'friends' => $friends, 'ref_count' => refCount((int)$u['id']), 'wd' => wdInfo((int)$u['id'], (float)$u['wallet'])], 'ref_every' => REF_EVERY, 'min_recharge' => MIN_RECHARGE, 'upi' => ['id' => UPI_ID, 'name' => UPI_NAME], 'bonus' => REF_BONUS]);
   }
 
   case 'history': {   // wallet history
@@ -92,7 +92,7 @@ try {
 
   case 'recharge': {  // player paid by UPI and sends the UTR (12-digit transaction number)
     $u = user(); $amt = (float)arg('amount'); $utr = preg_replace('/\D/', '', (string)arg('utr')); $to = mb_substr(trim((string)arg('upi', '')), 0, 80) ?: null;
-    if ($amt < 10 || $amt > 50000) fail('Amount must be between ₹10 and ₹50,000');
+    if ($amt < MIN_RECHARGE || $amt > 50000) fail('Minimum recharge is ₹' . MIN_RECHARGE . ' (up to ₹50,000)');
     if (strlen($utr) !== 12) fail('Enter the 12-digit UTR number from your UPI app');
     if (q('SELECT 1 FROM recharges WHERE utr = ?', [$utr])->fetch()) fail('This UTR was already sent');
     q('INSERT INTO recharges (user_id, amount, utr, paid_to) VALUES (?,?,?,?)', [$u['id'], $amt, $utr, $to]);
@@ -111,6 +111,10 @@ try {
     $w = (float)q('SELECT wallet FROM users WHERE id = ? FOR UPDATE', [$u['id']])->fetchColumn();
     if (q("SELECT 1 FROM withdrawals WHERE user_id = ? AND status = 'pending'", [$u['id']])->fetch()) { db()->rollBack(); fail('You already have a withdrawal being processed'); }
     if ($w < $amt) { db()->rollBack(); fail('You only have ₹' . number_format($w) . ' in your wallet'); }
+    $wi = wdInfo((int)$u['id'], $w);
+    if ($wi['need'] === 'recharge') { db()->rollBack(); fail('Recharge at least ₹' . MIN_RECHARGE . ' to unlock withdrawal'); }
+    if ($wi['need'] === 'play') { db()->rollBack(); fail('Play at least one game after your recharge to unlock withdrawal'); }
+    if ($amt > $wi['max']) { db()->rollBack(); fail($wi['max'] > 0 ? 'You can withdraw up to ₹' . number_format($wi['max']) . ' (' . WD_PCT . '% of your winnings)' : 'You can withdraw ' . WD_PCT . '% of your winnings. Win a game first.'); }
     q('INSERT INTO withdrawals (user_id, amount, upi) VALUES (?,?,?)', [$u['id'], $amt, $upi]);
     $id = (int)db()->lastInsertId();
     addMoney($u['id'], -$amt, 'withdraw', 'WD-' . $id);
@@ -203,13 +207,15 @@ try {
     if ($r['id'] == $u['id']) fail('You cannot use your own code');
     if (q('SELECT 1 FROM referrals WHERE referee_id = ?', [$u['id']])->fetch()) fail('You have already used a code');
     db()->beginTransaction();
-    q('INSERT INTO referrals (referrer_id, referee_id, bonus) VALUES (?,?,?)', [$r['id'], $u['id'], REF_BONUS]);
+    q('INSERT INTO referrals (referrer_id, referee_id, bonus) VALUES (?,?,?)', [$r['id'], $u['id'], 0]);
     q('UPDATE users SET referred_by = ? WHERE id = ?', [$r['id'], $u['id']]);
-    addMoney($u['id'], REF_BONUS, 'bonus', $c);
+    $n = refCount((int)$r['id']); $paid = REF_BONUS > 0 && $n % REF_EVERY === 0;
+    if ($paid) addMoney((int)$r['id'], REF_BONUS, 'bonus', 'REF-' . $n);   // inviter gets the bonus for every REF_EVERY friends
     db()->commit();
-    if (REF_BONUS > 0) mailLater($u['email'], 'Bonus ' . rs(REF_BONUS) . ' added', mailHtml('Invite bonus added', rs(REF_BONUS), ['You used code <b>' . esc($c) . '</b>. The bonus is in your wallet.'], '#16c784'));
-    mailLater($r['email'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', esc(substr($u['email'], 0, 1) . '***@' . explode('@', $u['email'])[1]), ['Thanks for inviting your friends!']));
-    out(['ok' => true, 'bonus' => REF_BONUS]);
+    $fr = esc(substr($u['email'], 0, 1) . '***@' . explode('@', $u['email'])[1]);
+    if ($paid) mailLater($r['email'], 'Bonus ' . rs(REF_BONUS) . ' added – ' . $n . ' friends joined', mailHtml('Invite bonus added', rs(REF_BONUS), [$n . ' friends have joined with your code. ' . rs(REF_BONUS) . ' is in your wallet.', 'Invite ' . REF_EVERY . ' more for another ' . rs(REF_BONUS) . '.'], '#16c784'));
+    else mailLater($r['email'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', $fr, [($n % REF_EVERY) . ' of ' . REF_EVERY . ' friends joined. ' . (REF_EVERY - $n % REF_EVERY) . ' more to get ' . rs(REF_BONUS) . '.']));
+    out(['ok' => true, 'bonus' => 0, 'count' => $n % REF_EVERY, 'every' => REF_EVERY]);
   }
 
   // ================= owner portal =================

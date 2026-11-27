@@ -250,3 +250,22 @@ function mailResult(string $lot, int $h, string $digits, array $wins): void {
   }
   if ($big) toOwner('Big win to approve: ' . count($big) . " in $dn", mailHtml('Big win waiting for you', count($big) . ' ticket' . (count($big) > 1 ? 's' : ''), array_merge(["$dn result: <b>$digits</b>"], $big, ['Open Admin → Big wins to approve or reject.'])));
 }
+
+
+// ===== Referral + withdrawal rules =====
+defined('REF_EVERY')    or define('REF_EVERY', 5);      // inviter gets REF_BONUS for every 5 friends who join
+defined('MIN_RECHARGE') or define('MIN_RECHARGE', 200); // smallest recharge
+defined('WD_PCT')       or define('WD_PCT', 60);        // players can withdraw this % of their winnings
+function refCount(int $uid): int { return (int)q('SELECT COUNT(*) FROM referrals WHERE referrer_id = ?', [$uid])->fetchColumn(); }
+// Withdrawal unlocks after: 1) a recharge of MIN_RECHARGE+ is approved, 2) a game is played after that recharge.
+// Then the player can take out WD_PCT% of all winnings (minus what was already taken), never more than the wallet.
+function wdInfo(int $uid, float $wallet): array {
+  $rc = q("SELECT MAX(COALESCE(decided_at, created_at)) FROM recharges WHERE user_id = ? AND status = 'added' AND amount >= ?", [$uid, MIN_RECHARGE])->fetchColumn();
+  $wins = (float)q("SELECT COALESCE(SUM(amount),0) FROM txns WHERE user_id = ? AND type = 'win'", [$uid])->fetchColumn();
+  $taken = (float)q("SELECT COALESCE(SUM(amount),0) FROM withdrawals WHERE user_id = ? AND status IN ('pending','paid')", [$uid])->fetchColumn();
+  $max = max(0, min($wallet, floor($wins * WD_PCT / 100 - $taken)));
+  $need = null;
+  if (!$rc) $need = 'recharge';
+  elseif (!q("SELECT 1 FROM txns WHERE user_id = ? AND type = 'bet' AND created_at >= ? LIMIT 1", [$uid, $rc])->fetch()) $need = 'play';
+  return ['need' => $need, 'max' => $need ? 0 : $max, 'wins' => $wins, 'pct' => WD_PCT, 'min_recharge' => MIN_RECHARGE];
+}

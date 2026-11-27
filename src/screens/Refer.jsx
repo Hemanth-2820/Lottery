@@ -6,12 +6,13 @@ export const setBonus = v => { BONUS = +v }
 // Each player's own code comes from their email (TODO(backend): the server should issue and store codes)
 export const codeFor = email => { let h = 7; for (const c of email.toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0; return 'L3' + h.toString(36).toUpperCase().slice(0, 6).padStart(6, '7') }
 // Demo friends who joined with this player's code
-const FRIENDS = [['Ravi K', 'Joined · got ₹100', '#ff2d8a'], ['Anjali S', 'Joined · got ₹100', '#12c4e0'], ['Mohan R', 'Invite sent', '#ffb703']]
 const COINS = [...Array(14)].map((_, i) => ({ '--a': i * (360 / 14) + 'deg', '--d': 70 + (i % 3) * 22 + 'px', '--dl': (i % 4) * 0.04 + 's' }))
 
-export default function Refer({ user, redeemed, onRedeem, toast, code: propCode }) {
+export default function Refer({ me, user, redeemed, onRedeem, toast, code: propCode }) {
   const code = propCode || codeFor(user), link = (typeof window !== 'undefined' ? window.location.origin : 'https://murugan-vert.vercel.app') + '/?ref=' + code
-  const msg = `Play Murugan with me! Use my code ${code} when you sign up and get ₹${BONUS} in your wallet to play. ${link}`
+  const EVERY = me?.every || 5, cnt = me?.ref_count || 0, inRound = cnt % EVERY, earned = Math.floor(cnt / EVERY) * BONUS
+  const realFriends = me?.friends || []
+  const msg = `Play Murugan with me! Pick 3 numbers and win up to ₹15,000. Join with my code ${code}: ${link}`
   const [open, setOpen] = useState(false), [inp, setInp] = useState(''), [err, setErr] = useState('')
   const copy = (t, what) => { try { navigator.clipboard.writeText(t).then(() => toast(what + ' copied'), () => toast('Copy: ' + t)) } catch { toast('Copy: ' + t) } }
   const share = () => { if (navigator.share) navigator.share({ title: 'Murugan', text: msg }).catch(() => {}); else copy(msg, 'Invite message') }
@@ -27,11 +28,17 @@ export default function Refer({ user, redeemed, onRedeem, toast, code: propCode 
     <div className="ref">
       <div className="ref-hero">
         <div className="ref-rays" />
-        <div className="ref-txt"><small>Refer &amp; Earn</small><h3>Give <b>₹{BONUS}</b>,<br />share the luck</h3><p>Every friend who joins with your code gets ₹{BONUS} in their wallet to play.</p></div>
+        <div className="ref-txt"><small>Refer &amp; Earn</small><h3>Invite {EVERY} friends,<br />get <b>₹{BONUS}</b></h3><p>When {EVERY} friends join with your code, ₹{BONUS} is added to your wallet. Every {EVERY} more friends, another ₹{BONUS}.</p></div>
         <button type="button" className={'gift' + (open ? ' open' : '')} aria-label="Gift box" onClick={() => setOpen(o => !o)}>
           <span className="gift-lid" /><span className="gift-box" /><span className="gift-coin">₹{BONUS}</span>
           {open && <span className="gift-burst">{COINS.map((s, i) => <i key={i} style={s}>₹</i>)}</span>}
         </button>
+      </div>
+
+      <div className="ref-prog">
+        <div className="ref-prog-hd"><b>{inRound} of {EVERY} friends joined</b><span>{EVERY - inRound} more for ₹{BONUS}</span></div>
+        <div className="ref-dots">{[...Array(EVERY)].map((_, i) => <i key={i} className={i < inRound ? 'on' : ''}>{i < inRound ? '✓' : i + 1}</i>)}<em>₹{BONUS}</em></div>
+        <small>Total friends joined: <b>{cnt}</b> · Bonus earned: <b>₹{earned}</b></small>
       </div>
 
       <div className="ref-tk">
@@ -45,23 +52,23 @@ export default function Refer({ user, redeemed, onRedeem, toast, code: propCode 
       </div>
 
       <div className="ref-steps">
-        {[['Share your code', 'Send it on WhatsApp or anywhere'], ['Friend signs up', 'They enter your code once'], [`₹${BONUS} lands`, 'In their wallet, ready to play']].map(([t, s], i) => (
+        {[['Share your code', 'Send it on WhatsApp or anywhere'], ['Friend signs up', 'They enter your code once'], [`${EVERY} friends = ₹${BONUS}`, 'Added to your wallet to play']].map(([t, s], i) => (
           <div key={i} className="ref-st" style={{ '--i': i }}><Ball n={i + 1} size={34} /><b>{t}</b><small>{s}</small></div>
         ))}
       </div>
 
       <form className={'ref-redeem' + (redeemed ? ' done' : '')} onSubmit={redeem} noValidate>
-        {redeemed ? <p>🎉 You joined with code <b>{redeemed}</b>. ₹{BONUS} was added to your wallet.</p> : <>
+        {redeemed ? <p>🎉 You joined with code <b>{redeemed}</b>. Thanks for joining!</p> : <>
           <label htmlFor="ref-in">Got a friend's code?</label>
-          <div><input id="ref-in" value={inp} maxLength={8} placeholder="L3XXXXXX" autoCapitalize="characters" onChange={e => { setInp(e.target.value.toUpperCase()); setErr('') }} /><button>Claim ₹{BONUS}</button></div>
-          {err ? <small className="bad">{err}</small> : <small>One code per account. Demo: any code in this format works.</small>}
+          <div><input id="ref-in" value={inp} maxLength={8} placeholder="L3XXXXXX" autoCapitalize="characters" onChange={e => { setInp(e.target.value.toUpperCase()); setErr('') }} /><button>Apply</button></div>
+          {err ? <small className="bad">{err}</small> : <small>One code per account. It helps your friend get their bonus.</small>}
         </>}
       </form>
 
       <div className="ref-fr">
-        <h4>Friends you invited <em>{FRIENDS.filter(f => f[1].startsWith('Joined')).length} joined · ₹{BONUS * 2} gifted</em></h4>
-        {FRIENDS.map(([n, s, c], i) => <div key={n} className="ref-f" style={{ '--i': i }}><i style={{ background: c }}>{n[0]}</i><b>{n}</b><span className={s.startsWith('Joined') ? 'ok' : ''}>{s}</span></div>)}
-        <small>Sample friends for the demo.</small>
+        <h4>Friends you invited <em>{cnt} joined · ₹{earned} earned</em></h4>
+        {realFriends.length ? realFriends.map((f, i) => <div key={i} className="ref-f" style={{ '--i': i }}><i style={{ background: ['#ff2d8a', '#12c4e0', '#ffb703', '#12c97a', '#9b4dff'][i % 5] }}>{f.email[0].toUpperCase()}</i><b>{f.email}</b><span className="ok">Joined</span></div>)
+          : <small>No friends yet. Share your code to start.</small>}
       </div>
     </div>
   )
