@@ -309,7 +309,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
       </div>
 
       <div className="top">
-        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{user[0].toUpperCase()}</b></button>
+        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{/[a-z]/i.test(user[0]) ? user[0].toUpperCase() : '☺'}</b></button>
         <div className="hi">
           <small>{st === 'home' ? ist().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : st === 'res' ? 'Checked line by line' : st === 'tix' ? tickets.length + ' tickets' : show.d.lot + ' · ' + lbl(show.d.h) + ' draw' + (show.left <= CLOSE ? ' · CLOSED' : '')}</small>
           <b id="ttl">{st === 'home' ? <span className="brand"><img alt="" src={import.meta.env.BASE_URL + 'app-logo.png'} /><span>MURUGAN</span></span> : TTL[st]}</b>

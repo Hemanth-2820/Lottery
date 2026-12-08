@@ -8,41 +8,85 @@ try {
   switch ($_GET['a'] ?? '') {
 
   // ================= sign in =================
-  case 'send_otp': {
+  case 'send_otp': {          // player app: {phone} -> code on WhatsApp.  email still works: {email} -> code by email
+    $phone = normPhone((string)arg('phone'));
     $email = strtolower(trim((string)arg('email')));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address');
-    $last = q('SELECT created_at FROM otps WHERE email = ? ORDER BY id DESC LIMIT 1', [$email])->fetchColumn();
+    if ($phone === '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail(arg('phone') !== null ? 'Enter a valid 10-digit mobile number' : 'Enter a valid email address');
+    $col = $phone !== '' ? 'phone' : 'email'; $id = $phone !== '' ? $phone : $email;
+    $last = q("SELECT created_at FROM otps WHERE $col = ? ORDER BY id DESC LIMIT 1", [$id])->fetchColumn();
     if ($last && time() - strtotime($last) < 30) fail('Please wait 30 seconds before asking again');
+    // every WhatsApp code costs money: max 5 codes per number and 15 per device/IP in an hour
+    if (!rateOk('otp:' . $id, 5, 3600) || !rateOk('otpip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 15, 3600)) fail('Too many codes asked. Please try again after some time.');
     $code = (string)random_int(100000, 999999);
-    q('DELETE FROM otps WHERE email = ?', [$email]);
-    q('INSERT INTO otps (email, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)', [$email, hash('sha256', $code)]);
-    $sent = sendCode($email, $code);
-    if (!$sent && !DEV_SHOW_OTP) fail('Could not send the email. Try again.', 500);
+    q("DELETE FROM otps WHERE $col = ?", [$id]);
+    q("INSERT INTO otps ($col, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)", [$id, hash('sha256', $code)]);
+    $sent = $phone !== '' ? waOtp($phone, $code) : sendCode($email, $code);
+    if (!$sent && !DEV_SHOW_OTP) fail($phone !== '' ? 'Could not send the WhatsApp code. Make sure this number has WhatsApp.' : 'Could not send the email. Try again.', 500);
     out(['ok' => true] + (DEV_SHOW_OTP ? ['dev_code' => $code] : []));
   }
 
   case 'verify_otp': {
+    $phone = normPhone((string)arg('phone'));
+    $email = strtolower(trim((string)arg('email'))); $code = (string)arg('code');
+    $col = $phone !== '' ? 'phone' : 'email'; $id = $phone !== '' ? $phone : $email;
+    if ($id === '') fail('Enter your mobile number again');
+    $o = q("SELECT * FROM otps WHERE $col = ? ORDER BY id DESC LIMIT 1", [$id])->fetch();
+    if (!$o || strtotime($o['expires_at']) < time()) fail('Code expired. Ask for a new one.');
+    if ($o['attempts'] >= 5) fail('Too many tries. Ask for a new code.');
+    if (!hash_equals($o['code_hash'], hash('sha256', $code))) { q('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', [$o['id']]); fail('Wrong code. Try again.'); }
+    q("DELETE FROM otps WHERE $col = ?", [$id]);
+    $role = $phone === '' && in_array($email, ADMIN_EMAILS, true) ? 'admin' : ($phone === '' && in_array($email, ANALYST_EMAILS, true) ? 'analyst' : 'player');
+    $u = q("SELECT * FROM users WHERE $col = ?", [$id])->fetch();
+    if ($u && !empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+    $isNew = false;
+    if (!$u) {
+      $isNew = true;
+      do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
+      q("INSERT INTO users ($col, role, ref_code) VALUES (?,?,?)", [$id, $role, $rc]);
+      $uid = (int)db()->lastInsertId();
+      if ($role === 'player') {
+        if ($email !== '' && $phone === '') mailLater($email, 'Welcome to ' . BRAND . ' 🙏', mailHtml('Welcome!', 'Vetrivel Muruganukku Arogara', ['Your account is ready. Add money to your wallet and pick your lucky numbers.', 'Your invite code: <b>' . $rc . '</b>']));
+        toOwner('New player: ' . ($phone !== '' ? '+' . $phone : $email), mailHtml('New player joined', esc($phone !== '' ? '+' . $phone : $email), ['Signed up just now.']));
+      }
+    } else { $uid = (int)$u['id']; if ($u['role'] !== $role && $role !== 'player') q('UPDATE users SET role = ? WHERE id = ?', [$role, $uid]); }
+    $token = bin2hex(random_bytes(32));
+    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
+    out(['ok' => true, 'token' => $token, 'role' => $role, 'new' => $isNew]);
+  }
+
+  case 'link_send': {        // phone player with an old email account: send a code to that email
+    $u = user(); if (!linkable($u)) fail('Nothing to link');
+    $email = strtolower(trim((string)arg('email')));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address');
+    $old = q("SELECT * FROM users WHERE email = ? AND role = 'player'", [$email])->fetch();
+    if (!$old) fail('No account found with this email');
+    if (!empty($old['phone'])) fail('This email account is already linked to a mobile number');
+    if (!rateOk('link:' . $u['id'], 5, 3600)) fail('Too many tries. Please try again later.');
+    $code = (string)random_int(100000, 999999);
+    q('DELETE FROM otps WHERE email = ?', [$email]);
+    q('INSERT INTO otps (email, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)', [$email, hash('sha256', $code)]);
+    if (!sendCode($email, $code) && !DEV_SHOW_OTP) fail('Could not send the email. Try again.', 500);
+    out(['ok' => true] + (DEV_SHOW_OTP ? ['dev_code' => $code] : []));
+  }
+
+  case 'link_verify': {      // move this mobile number onto the old email account (wallet, tickets, referrals stay)
+    $u = user(); if (!linkable($u)) fail('Nothing to link');
     $email = strtolower(trim((string)arg('email'))); $code = (string)arg('code');
     $o = q('SELECT * FROM otps WHERE email = ? ORDER BY id DESC LIMIT 1', [$email])->fetch();
     if (!$o || strtotime($o['expires_at']) < time()) fail('Code expired. Ask for a new one.');
     if ($o['attempts'] >= 5) fail('Too many tries. Ask for a new code.');
     if (!hash_equals($o['code_hash'], hash('sha256', $code))) { q('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', [$o['id']]); fail('Wrong code. Try again.'); }
+    $old = q("SELECT * FROM users WHERE email = ? AND role = 'player'", [$email])->fetch();
+    if (!$old || !empty($old['phone'])) fail('This email account cannot be linked');
+    db()->beginTransaction();
     q('DELETE FROM otps WHERE email = ?', [$email]);
-    $role = in_array($email, ADMIN_EMAILS, true) ? 'admin' : (in_array($email, ANALYST_EMAILS, true) ? 'analyst' : 'player');
-    $u = q('SELECT * FROM users WHERE email = ?', [$email])->fetch();
-    if ($u && !empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
-    if (!$u) {
-      do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
-      q('INSERT INTO users (email, role, ref_code) VALUES (?,?,?)', [$email, $role, $rc]);
-      $uid = (int)db()->lastInsertId();
-      if ($role === 'player') {
-        mailLater($email, 'Welcome to ' . BRAND . ' 🙏', mailHtml('Welcome!', 'Vetrivel Muruganukku Arogara', ['Your account is ready. Add money to your wallet and pick your lucky numbers.', 'Your invite code: <b>' . $rc . '</b>']));
-        toOwner('New player: ' . $email, mailHtml('New player joined', esc($email), ['Signed up just now.']));
-      }
-    } else { $uid = (int)$u['id']; if ($u['role'] !== $role && $role !== 'player') q('UPDATE users SET role = ? WHERE id = ?', [$role, $uid]); }
+    q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
+    q('DELETE FROM users WHERE id = ?', [$u['id']]);                    // the new phone account is empty (checked by linkable)
+    q('UPDATE users SET phone = ? WHERE id = ?', [$u['phone'], $old['id']]);
     $token = bin2hex(random_bytes(32));
-    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
-    out(['ok' => true, 'token' => $token, 'role' => $role]);
+    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $old['id']]);
+    db()->commit();
+    out(['ok' => true, 'token' => $token]);
   }
 
   case 'admin_login': {   // admin panel: password only, no email code
@@ -79,9 +123,9 @@ try {
     }
     $held = q("SELECT COALESCE(SUM(amount),0) FROM big_wins WHERE user_id = ? AND status = 'pending'", [$u['id']])->fetchColumn();
     $ref = q('SELECT r.ref_code FROM referrals x JOIN users r ON r.id = x.referrer_id WHERE x.referee_id = ?', [$u['id']])->fetchColumn();
-    $friends = q('SELECT u.email, x.created_at FROM referrals x JOIN users u ON u.id = x.referee_id WHERE x.referrer_id = ? ORDER BY x.id DESC LIMIT 50', [$u['id']])->fetchAll();
-    foreach ($friends as &$f) $f['email'] = substr($f['email'], 0, 1) . '***@' . explode('@', $f['email'])[1];
-    out(['ok' => true, 'user' => ['email' => $u['email'], 'role' => $u['role'], 'wallet' => (float)$u['wallet'], 'held' => (float)$held,
+    $friends = q('SELECT u.email, u.phone, x.created_at FROM referrals x JOIN users u ON u.id = x.referee_id WHERE x.referrer_id = ? ORDER BY x.id DESC LIMIT 50', [$u['id']])->fetchAll();
+    foreach ($friends as &$f) { $f['email'] = maskWho($f); unset($f['phone']); }
+    out(['ok' => true, 'user' => ['email' => (string)$u['email'], 'phone' => $u['phone'] ? '+' . $u['phone'] : '', 'can_link' => linkable($u), 'role' => $u['role'], 'wallet' => (float)$u['wallet'], 'held' => (float)$held,
       'ref_code' => $u['ref_code'], 'ref_used' => $ref ?: null, 'friends' => $friends, 'ref_count' => refCount((int)$u['id']), 'wd' => wdInfo((int)$u['id'], (float)$u['wallet'])], 'ref_every' => REF_EVERY, 'min_recharge' => MIN_RECHARGE, 'upi' => ['id' => UPI_ID, 'name' => UPI_NAME], 'bonus' => REF_BONUS]);
   }
 
@@ -97,8 +141,8 @@ try {
     if (q('SELECT 1 FROM recharges WHERE utr = ?', [$utr])->fetch()) fail('This UTR was already sent');
     q('INSERT INTO recharges (user_id, amount, utr, paid_to) VALUES (?,?,?,?)', [$u['id'], $amt, $utr, $to]);
     $rid = (int)db()->lastInsertId();
-    mailLater($u['email'], 'We got your recharge of ' . rs($amt), mailHtml('Recharge received', rs($amt), ['UTR <b>' . $utr . '</b>', 'We are checking the payment. The money is added to your wallet as soon as it is confirmed.']));
-    toOwner('New recharge ' . rs($amt) . ' – please check', mailHtml('New recharge to check', rs($amt), ['From <b>' . esc($u['email']) . '</b>', 'UTR <b>' . $utr . '</b>', 'Paid to <b>' . esc($to ?: '—') . '</b>', 'Check it in your UPI app, then open Admin → Recharges.']));
+    mailLater((string)$u['email'], 'We got your recharge of ' . rs($amt), mailHtml('Recharge received', rs($amt), ['UTR <b>' . $utr . '</b>', 'We are checking the payment. The money is added to your wallet as soon as it is confirmed.']));
+    toOwner('New recharge ' . rs($amt) . ' – please check', mailHtml('New recharge to check', rs($amt), ['From <b>' . esc(who($u)) . '</b>', 'UTR <b>' . $utr . '</b>', 'Paid to <b>' . esc($to ?: '—') . '</b>', 'Check it in your UPI app, then open Admin → Recharges.']));
     out(['ok' => true, 'id' => $rid, 'status' => 'pending']);
   }
 
@@ -119,8 +163,8 @@ try {
     $id = (int)db()->lastInsertId();
     addMoney($u['id'], -$amt, 'withdraw', 'WD-' . $id);
     db()->commit();
-    mailLater($u['email'], 'Withdrawal of ' . rs($amt) . ' is being processed', mailHtml('Withdrawal requested', rs($amt), ['To UPI ID <b>' . esc($upi) . '</b>', 'The owner will send it soon. You will get an email when it is paid.']));
-    toOwner('Withdrawal request ' . rs($amt) . ' – please pay', mailHtml('Withdrawal to pay', rs($amt), ['Player <b>' . esc($u['email']) . '</b>', 'Send to UPI ID <b>' . esc($upi) . '</b>', 'After paying, open Admin → Withdrawals and click Mark paid.']));
+    mailLater((string)$u['email'], 'Withdrawal of ' . rs($amt) . ' is being processed', mailHtml('Withdrawal requested', rs($amt), ['To UPI ID <b>' . esc($upi) . '</b>', 'The owner will send it soon. You will get an email when it is paid.']));
+    toOwner('Withdrawal request ' . rs($amt) . ' – please pay', mailHtml('Withdrawal to pay', rs($amt), ['Player <b>' . esc(who($u)) . '</b>', 'Send to UPI ID <b>' . esc($upi) . '</b>', 'After paying, open Admin → Withdrawals and click Mark paid.']));
     out(['ok' => true, 'id' => $id, 'wallet' => $w - $amt]);
   }
 
@@ -212,9 +256,9 @@ try {
     $n = refCount((int)$r['id']); $paid = REF_BONUS > 0 && $n % REF_EVERY === 0;
     if ($paid) addMoney((int)$r['id'], REF_BONUS, 'bonus', 'REF-' . $n);   // inviter gets the bonus for every REF_EVERY friends
     db()->commit();
-    $fr = esc(substr($u['email'], 0, 1) . '***@' . explode('@', $u['email'])[1]);
-    if ($paid) mailLater($r['email'], 'Bonus ' . rs(REF_BONUS) . ' added – ' . $n . ' friends joined', mailHtml('Invite bonus added', rs(REF_BONUS), [$n . ' friends have joined with your code. ' . rs(REF_BONUS) . ' is in your wallet.', 'Invite ' . REF_EVERY . ' more for another ' . rs(REF_BONUS) . '.'], '#16c784'));
-    else mailLater($r['email'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', $fr, [($n % REF_EVERY) . ' of ' . REF_EVERY . ' friends joined. ' . (REF_EVERY - $n % REF_EVERY) . ' more to get ' . rs(REF_BONUS) . '.']));
+    $fr = esc(maskWho($u));
+    if ($paid) mailLater((string)$r['email'], 'Bonus ' . rs(REF_BONUS) . ' added – ' . $n . ' friends joined', mailHtml('Invite bonus added', rs(REF_BONUS), [$n . ' friends have joined with your code. ' . rs(REF_BONUS) . ' is in your wallet.', 'Invite ' . REF_EVERY . ' more for another ' . rs(REF_BONUS) . '.'], '#16c784'));
+    else mailLater((string)$r['email'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', $fr, [($n % REF_EVERY) . ' of ' . REF_EVERY . ' friends joined. ' . (REF_EVERY - $n % REF_EVERY) . ' more to get ' . rs(REF_BONUS) . '.']));
     out(['ok' => true, 'bonus' => 0, 'count' => $n % REF_EVERY, 'every' => REF_EVERY]);
   }
 
@@ -223,17 +267,17 @@ try {
     user('admin');
     require_once __DIR__ . '/fetch.php';
     out(['ok' => true,
-      'recharges' => q("SELECT r.id, r.amount, r.utr, r.paid_to, r.created_at, u.email FROM recharges r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.id")->fetchAll(),
+      'recharges' => q("SELECT r.id, r.amount, r.utr, r.paid_to, r.created_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email FROM recharges r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.id")->fetchAll(),
       'big_wins'  => array_map(function ($b) { $r = (string)$b['result']; $b['lines'] = array_values(array_filter(array_map(fn($x) => $x + ['win' => $r !== '' ? lineWin($x, $r) : 0], json_decode($b['items'], true)), fn($x) => $x['win'] >= APPROVAL)); unset($b['items']); return $b; },
-        q("SELECT b.id, b.amount, b.created_at, u.email, t.code, t.lot, t.h, t.day, t.items, t.total, r.digits AS result FROM big_wins b JOIN users u ON u.id = b.user_id JOIN tickets t ON t.id = b.ticket_id LEFT JOIN results r ON r.day = t.day AND r.lot = t.lot AND r.h = t.h WHERE b.status = 'pending' ORDER BY b.id")->fetchAll()),
-      'big_history' => q("SELECT b.id, b.amount, b.status, b.created_at, b.decided_at, u.email, t.code, t.lot, t.h, t.day FROM big_wins b JOIN users u ON u.id = b.user_id JOIN tickets t ON t.id = b.ticket_id WHERE b.status <> 'pending' ORDER BY b.decided_at DESC LIMIT 30")->fetchAll(),
-      'withdrawals' => q("SELECT w.id, w.amount, w.upi, w.created_at, u.email, u.wallet,
+        q("SELECT b.id, b.amount, b.created_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email, t.code, t.lot, t.h, t.day, t.items, t.total, r.digits AS result FROM big_wins b JOIN users u ON u.id = b.user_id JOIN tickets t ON t.id = b.ticket_id LEFT JOIN results r ON r.day = t.day AND r.lot = t.lot AND r.h = t.h WHERE b.status = 'pending' ORDER BY b.id")->fetchAll()),
+      'big_history' => q("SELECT b.id, b.amount, b.status, b.created_at, b.decided_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email, t.code, t.lot, t.h, t.day FROM big_wins b JOIN users u ON u.id = b.user_id JOIN tickets t ON t.id = b.ticket_id WHERE b.status <> 'pending' ORDER BY b.decided_at DESC LIMIT 30")->fetchAll(),
+      'withdrawals' => q("SELECT w.id, w.amount, w.upi, w.created_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email, u.wallet,
           (SELECT COALESCE(SUM(amount),0) FROM recharges r WHERE r.user_id = u.id AND r.status = 'added') AS added,
           (SELECT COALESCE(SUM(won),0) FROM tickets t WHERE t.user_id = u.id) AS won,
           (SELECT COALESCE(SUM(amount),0) FROM withdrawals p WHERE p.user_id = u.id AND p.status = 'paid') AS taken
         FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.status = 'pending' ORDER BY w.id")->fetchAll(),
-      'wd_history' => q("SELECT w.id, w.amount, w.upi, w.status, w.utr, w.note, w.decided_at, u.email FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.status <> 'pending' ORDER BY w.decided_at DESC LIMIT 30")->fetchAll(),
-      'rc_history' => q("SELECT r.id, r.amount, r.utr, r.paid_to, r.status, r.decided_at, u.email FROM recharges r JOIN users u ON u.id = r.user_id WHERE r.status <> 'pending' ORDER BY r.decided_at DESC LIMIT 30")->fetchAll(),
+      'wd_history' => q("SELECT w.id, w.amount, w.upi, w.status, w.utr, w.note, w.decided_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.status <> 'pending' ORDER BY w.decided_at DESC LIMIT 30")->fetchAll(),
+      'rc_history' => q("SELECT r.id, r.amount, r.utr, r.paid_to, r.status, r.decided_at, COALESCE(u.email, CONCAT('+', u.phone)) AS email FROM recharges r JOIN users u ON u.id = r.user_id WHERE r.status <> 'pending' ORDER BY r.decided_at DESC LIMIT 30")->fetchAll(),
       'rc_today' => q("SELECT status, COUNT(*) n, COALESCE(SUM(amount),0) s FROM recharges WHERE DATE(COALESCE(decided_at, created_at)) = CURDATE() GROUP BY status")->fetchAll(),
       'big_month' => q("SELECT status, COUNT(*) n, COALESCE(SUM(amount),0) s FROM big_wins WHERE created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') GROUP BY status")->fetchAll(),
       'results'   => q('SELECT day, lot, h, digits, src, full_no FROM results WHERE day >= CURDATE() - INTERVAL 6 DAY ORDER BY day DESC, h DESC')->fetchAll(),
@@ -313,8 +357,8 @@ try {
 
   case 'admin_players': {    // ?q=search&page=0 -> players with their money totals
     user('admin'); $qq = trim((string)arg('q', '')); $page = max(0, (int)arg('page', 0));
-    $where = "u.role = 'player'" . ($qq !== '' ? ' AND u.email LIKE ?' : ''); $args = $qq !== '' ? ['%' . $qq . '%'] : [];
-    $rows = q("SELECT u.id, u.email, u.wallet, u.created_at, u.blocked, u.block_note,
+    $where = "u.role = 'player'" . ($qq !== '' ? ' AND (u.email LIKE ? OR u.phone LIKE ?)' : ''); $args = $qq !== '' ? ['%' . $qq . '%', (preg_match('/\d/', $qq) ? '%' . preg_replace('/\D/', '', $qq) . '%' : '-')] : [];
+    $rows = q("SELECT u.id, COALESCE(u.email, CONCAT('+', u.phone)) AS email, u.wallet, u.created_at, u.blocked, u.block_note,
         (SELECT COUNT(*) FROM tickets t WHERE t.user_id = u.id) AS tickets,
         (SELECT COALESCE(SUM(total),0) FROM tickets t WHERE t.user_id = u.id) AS spent,
         (SELECT COALESCE(SUM(won),0) FROM tickets t WHERE t.user_id = u.id) AS won,

@@ -273,3 +273,60 @@ function wdInfo(int $uid, float $wallet): array {
   elseif (!q("SELECT 1 FROM txns WHERE user_id = ? AND type = 'bet' AND created_at >= ? LIMIT 1", [$uid, $rc])->fetch()) $need = 'play';
   return ['need' => $need, 'max' => $need ? 0 : $max, 'wins' => $wins, 'pct' => WD_PCT, 'min_recharge' => MIN_RECHARGE];
 }
+
+
+// ===== WhatsApp login codes (Meta WhatsApp Cloud API) =====
+// Put the real values in config.php:  WA_TOKEN, WA_PHONE_ID, WA_TEMPLATE, WA_LANG, WA_VER
+defined('WA_TOKEN')    or define('WA_TOKEN', '');
+defined('WA_PHONE_ID') or define('WA_PHONE_ID', '');
+defined('WA_TEMPLATE') or define('WA_TEMPLATE', 'murugan_login');
+defined('WA_LANG')     or define('WA_LANG', 'en');
+defined('WA_VER')      or define('WA_VER', 'v21.0');
+
+// 10-digit Indian mobile (with or without +91 / 0) -> 91XXXXXXXXXX, or '' if it is not valid
+function normPhone(string $p): string {
+  $d = preg_replace('/\D/', '', $p);
+  if (strlen($d) === 12 && str_starts_with($d, '91')) $d = substr($d, 2);
+  if (strlen($d) === 11 && $d[0] === '0') $d = substr($d, 1);
+  return preg_match('/^[6-9]\d{9}$/', $d) ? '91' . $d : '';
+}
+
+// send the 6-digit code with the approved Authentication template (copy-code button)
+function waOtp(string $phone, string $code): bool {
+  if (WA_TOKEN === '' || WA_PHONE_ID === '') { error_log('WA OTP: WA_TOKEN / WA_PHONE_ID missing in config.php'); return false; }
+  $body = ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => $phone, 'type' => 'template',
+    'template' => ['name' => WA_TEMPLATE, 'language' => ['code' => WA_LANG], 'components' => [
+      ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
+      ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
+    ]]];
+  $ch = curl_init('https://graph.facebook.com/' . WA_VER . '/' . WA_PHONE_ID . '/messages');
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 8,
+    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . WA_TOKEN, 'Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode($body)]);
+  $res = curl_exec($ch); $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+  $j = json_decode((string)$res, true);
+  if ($http !== 200 || empty($j['messages'][0]['id'])) { error_log('WA OTP failed (' . $http . ') ' . ($err ?: $res)); return false; }
+  return true;
+}
+
+// simple rate limit: at most $max hits for $key in the last $secs seconds
+function rateOk(string $key, int $max, int $secs): bool {
+  q('DELETE FROM rate_hits WHERE at < NOW() - INTERVAL 1 DAY AND RAND() < 0.05');
+  $n = (int)q('SELECT COUNT(*) FROM rate_hits WHERE k = ? AND at > NOW() - INTERVAL ' . (int)$secs . ' SECOND', [$key])->fetchColumn();
+  if ($n >= $max) return false;
+  q('INSERT INTO rate_hits (k) VALUES (?)', [substr($key, 0, 120)]);
+  return true;
+}
+
+// how a player is shown: email if they have one, else +91 number; masked versions for other players
+function who(array $u): string { return !empty($u['email']) ? $u['email'] : '+' . ($u['phone'] ?? ''); }
+function maskWho(array $u): string {
+  if (!empty($u['email'])) { [$n, $d] = explode('@', $u['email']) + [1 => '']; return substr($n, 0, 1) . '***@' . $d; }
+  $p = (string)($u['phone'] ?? ''); return $p ? '+91 ' . substr($p, 2, 2) . '******' . substr($p, -2) : '';
+}
+// a new phone-only account with no money and no activity can be joined to an old email account
+function linkable(array $u): bool {
+  if (empty($u['phone']) || !empty($u['email']) || ($u['role'] ?? '') !== 'player' || (float)$u['wallet'] != 0) return false;
+  $id = (int)$u['id'];
+  return !q('SELECT 1 FROM txns WHERE user_id = ? LIMIT 1', [$id])->fetch() && !q('SELECT 1 FROM referrals WHERE referee_id = ? OR referrer_id = ? LIMIT 1', [$id, $id])->fetch()
+    && !q('SELECT 1 FROM recharges WHERE user_id = ? LIMIT 1', [$id])->fetch();
+}

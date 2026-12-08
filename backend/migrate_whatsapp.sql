@@ -1,0 +1,12 @@
+-- Run ONCE in phpMyAdmin (database of api.fashionsnap.in) before using WhatsApp login.
+ALTER TABLE users MODIFY email VARCHAR(190) NULL,
+  ADD COLUMN phone VARCHAR(15) NULL UNIQUE AFTER email;
+ALTER TABLE otps MODIFY email VARCHAR(190) NULL,
+  ADD COLUMN phone VARCHAR(15) NULL AFTER email,
+  ADD INDEX (phone);
+CREATE TABLE IF NOT EXISTS rate_hits (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  k VARCHAR(120) NOT NULL,
+  at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (k, at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
