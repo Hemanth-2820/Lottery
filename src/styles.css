@@ -834,3 +834,9 @@ body{position:fixed;inset:0;overscroll-behavior:none;touch-action:manipulation;-
 .pcard{display:flex;align-items:center;gap:14px;margin:6px 0 14px;padding:14px;border-radius:18px;background:linear-gradient(180deg,rgba(70,22,140,.6),rgba(22,7,56,.72));border:1px solid rgba(255,210,63,.25)}
 .pav{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;font:800 22px var(--disp);color:#2a0d00;background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);box-shadow:0 0 14px rgba(255,200,40,.45)}
 .pcard b{display:block;font-size:18px;color:#fff}.pcard small{display:block;font-size:13px;color:#cbb8f2;margin-top:2px;word-break:break-all}
+
+.pc-info{flex:1;min-width:0}
+.pedit{margin-left:8px;border:0;background:rgba(255,210,63,.18);color:#ffd35a;border-radius:8px;width:28px;height:28px;font-size:15px;cursor:pointer}
+.pform{display:flex;gap:6px}.pform input{flex:1;min-width:0;height:36px;border-radius:10px;border:1.5px solid #ffd23f;background:rgba(0,0,0,.35);color:#fff;padding:0 10px;font-size:15px;outline:0}
+.pform button{height:36px;padding:0 10px;border:0;border-radius:10px;font-weight:800;background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);color:#2a0d00}
+.pform button[type=button]{background:rgba(255,255,255,.12);color:#fff}

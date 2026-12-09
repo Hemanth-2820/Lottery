@@ -74,7 +74,7 @@ export default function Login({ onLogin }) {
     const n = name.trim().replace(/\s+/g, ' ')
     if (n.length < 2) return say('Please enter your name')
     setBusy(true)
-    api('set_name', { name: n }).then(() => done(), x => say(x.message)).finally(() => setBusy(false))
+    api('set_name', { name: n }).then(r => { try { localStorage.setItem('l3name', r.name || n) } catch {} done() }, x => say(x.message)).finally(() => setBusy(false))
   }
   const title = state === 'ok' ? 'Vetrivel!' : ['Login', 'Send on WhatsApp', 'Welcome!'][step]
 

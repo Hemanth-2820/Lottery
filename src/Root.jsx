@@ -33,7 +33,7 @@ export default function Root() {
     setUser(email)
   }
   const logout = () => {
-    try { localStorage.removeItem('l3user') } catch { /* private mode */ }
+    try { localStorage.removeItem('l3user'); localStorage.removeItem('l3name') } catch { /* private mode */ }
     setUser(null)
   }
 

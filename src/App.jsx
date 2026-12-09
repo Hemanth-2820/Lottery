@@ -69,10 +69,19 @@ export default function App({ user = 'player@example.com', onLogout }) {
   const [myRefCode, setMyRefCode] = useState(() => { try { return localStorage.getItem('l3refcode:' + user) || '' } catch { return '' } })
 
   const [meX, setMeX] = useState(null)   // referral progress + withdrawal unlock info from the server
+  const [nm, setNm] = useState(() => { try { return localStorage.getItem('l3name') || '' } catch { return '' } })
+  const [editNm, setEditNm] = useState(null)   // null = not editing, else the text being typed
+  const myName = meX?.name || nm
+  const saveNm = () => {
+    const n = (editNm || '').trim().replace(/\s+/g, ' ')
+    if (n.length < 2) return toast('Please enter your name')
+    api('set_name', { name: n }).then(r => { const v = r.name || n; setNm(v); setMeX(m => m ? { ...m, name: v } : m); try { localStorage.setItem('l3name', v) } catch {}; setEditNm(null); toast('Name saved') }, x => toast(x.message))
+  }
   const refresh = () => {
     if (!isLive) return
     api('me').then(res => {
       if (res.user) {
+        if (res.user.name) { setNm(res.user.name); try { localStorage.setItem('l3name', res.user.name) } catch {} }
         setMeX({ ...res.user, every: res.ref_every || 5, minRc: res.min_recharge || 200, bonus: res.bonus })
         setWallet(res.user.wallet || 0)
         setHeld(res.user.held || 0)
@@ -309,7 +318,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
       </div>
 
       <div className="top">
-        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{(meX?.name || (/[a-z]/i.test(user[0]) ? user : ''))[0]?.toUpperCase() || '☺'}</b></button>
+        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{(myName || (/[a-z]/i.test(user[0]) ? user : ''))[0]?.toUpperCase() || '☺'}</b></button>
         <div className="hi">
           <small>{st === 'home' ? ist().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : st === 'res' ? 'Checked line by line' : st === 'tix' ? tickets.length + ' tickets' : show.d.lot + ' · ' + lbl(show.d.h) + ' draw' + (show.left <= CLOSE ? ' · CLOSED' : '')}</small>
           <b id="ttl">{st === 'home' ? <span className="brand"><img alt="" src={import.meta.env.BASE_URL + 'app-logo.png'} /><span>MURUGAN</span></span> : TTL[st]}</b>
@@ -383,8 +392,10 @@ export default function App({ user = 'player@example.com', onLogout }) {
       <div className={'sheet' + (sheet === 'p' ? ' on' : '')}>
         <h3>Profile</h3>
         <div className="pcard">
-          <span className="pav">{(meX?.name || '?')[0].toUpperCase()}</span>
-          <div><b>{meX?.name || 'Player'}</b><small>📱 {(meX?.phone || user).replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}</small>{meX?.email && <small>✉️ {meX.email}</small>}</div>
+          <span className="pav">{(myName || '?')[0].toUpperCase()}</span>
+          <div className="pc-info">{editNm === null
+            ? <b>{myName || 'Add your name'}<button className="pedit" onClick={() => setEditNm(myName)} aria-label="Edit name">✎</button></b>
+            : <form className="pform" onSubmit={e => { e.preventDefault(); saveNm() }}><input autoFocus maxLength={40} value={editNm} onChange={e => setEditNm(e.target.value)} placeholder="Your name" /><button>Save</button><button type="button" onClick={() => setEditNm(null)}>✕</button></form>}<small>📱 {(meX?.phone || user).replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}</small>{meX?.email && <small>✉️ {meX.email}</small>}</div>
         </div>
         <button className="pay wide refbtn" onClick={() => setSheet('r')}>🎁 Refer &amp; Earn: 5 friends = ₹{BONUS}</button>
         <button className="pay wide" style={{ background: 'linear-gradient(135deg,#ff7a8a,#ff3d5e)', color: '#fff', boxShadow: '0 0 20px rgba(255,61,94,.5)' }} onClick={onLogout}>Log out</button>
