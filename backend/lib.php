@@ -276,7 +276,8 @@ function wdInfo(int $uid, float $wallet): array {
 
 
 // ===== WhatsApp login codes (Meta WhatsApp Cloud API) =====
-// Put the real values in config.php:  WA_TOKEN, WA_PHONE_ID, WA_TEMPLATE, WA_LANG, WA_VER
+// Real values live in wa_config.php (kept only on the server, never in GitHub) or config.php
+if (is_file(__DIR__ . '/wa_config.php')) require_once __DIR__ . '/wa_config.php';
 defined('WA_TOKEN')    or define('WA_TOKEN', '');
 defined('WA_PHONE_ID') or define('WA_PHONE_ID', '');
 defined('WA_TEMPLATE') or define('WA_TEMPLATE', 'murugan_login');
