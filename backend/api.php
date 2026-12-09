@@ -54,6 +54,25 @@ try {
     out(['ok' => true, 'token' => $token, 'role' => $role, 'new' => $isNew]);
   }
 
+  case 'wa_start': {         // step 1: app gets a 6-digit code and opens WhatsApp with "MURUGAN LOGIN <code>"
+    if (!rateOk('wastart:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) fail('Too many tries. Please try again later.');
+    q("DELETE FROM wa_logins WHERE created_at < NOW() - INTERVAL 1 DAY");
+    do { $code = (string)random_int(100000, 999999); } while (q("SELECT 1 FROM wa_logins WHERE code = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE", [$code])->fetch());
+    $nonce = bin2hex(random_bytes(24));
+    q('INSERT INTO wa_logins (code, nonce_hash) VALUES (?, ?)', [$code, hash('sha256', $nonce)]);
+    out(['ok' => true, 'code' => $code, 'nonce' => $nonce, 'number' => WA_NUMBER, 'text' => 'MURUGAN LOGIN ' . $code]);
+  }
+
+  case 'wa_check': {         // step 3: app asks every 2 s; once WhatsApp told us who sent the code, it signs that number in
+    $r = q("SELECT * FROM wa_logins WHERE nonce_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [hash('sha256', (string)arg('nonce'))])->fetch();
+    if (!$r) fail('This login expired. Please start again.');
+    if ($r['status'] === 'pending') out(['ok' => true, 'waiting' => true]);
+    if ($r['status'] === 'used') fail('This login was already used. Please start again.');
+    if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This login was already used. Please start again.');
+    $l = phoneLogin($r['phone']);
+    out(['ok' => true, 'phone' => '+' . $r['phone']] + $l);
+  }
+
   case 'link_send': {        // phone player with an old email account: send a code to that email
     $u = user(); if (!linkable($u)) fail('Nothing to link');
     $email = strtolower(trim((string)arg('email')));

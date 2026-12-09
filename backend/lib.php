@@ -331,3 +331,38 @@ function linkable(array $u): bool {
   return !q('SELECT 1 FROM txns WHERE user_id = ? LIMIT 1', [$id])->fetch() && !q('SELECT 1 FROM referrals WHERE referee_id = ? OR referrer_id = ? LIMIT 1', [$id, $id])->fetch()
     && !q('SELECT 1 FROM recharges WHERE user_id = ? LIMIT 1', [$id])->fetch();
 }
+
+
+// ===== WhatsApp "message us to log in" (no template needed: the player writes first) =====
+defined('WA_NUMBER')     or define('WA_NUMBER', '918148948916');   // business number players send the login message to
+defined('WA_VERIFY')     or define('WA_VERIFY', '');                // webhook verify token (same text typed in Meta > Webhooks)
+defined('WA_APP_SECRET') or define('WA_APP_SECRET', '');            // Meta app secret: proves a webhook call really came from Meta
+
+// free-text reply; allowed because the player messaged us in the last 24 hours
+function waText(string $to, string $text): bool {
+  if (WA_TOKEN === '' || WA_PHONE_ID === '') return false;
+  $ch = curl_init('https://graph.facebook.com/' . WA_VER . '/' . WA_PHONE_ID . '/messages');
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . WA_TOKEN, 'Content-Type: application/json'],
+    CURLOPT_POSTFIELDS => json_encode(['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'text', 'text' => ['body' => $text]])]);
+  $res = curl_exec($ch); $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  if ($http !== 200) error_log('WA text failed (' . $http . ') ' . $res);
+  return $http === 200;
+}
+
+// sign a player in by phone (91XXXXXXXXXX): finds or creates the account, returns token + whether it is new
+function phoneLogin(string $phone): array {
+  $u = q('SELECT * FROM users WHERE phone = ?', [$phone])->fetch();
+  if ($u && !empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+  $isNew = false;
+  if (!$u) {
+    $isNew = true;
+    do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
+    q("INSERT INTO users (phone, role, ref_code) VALUES (?, 'player', ?)", [$phone, $rc]);
+    $uid = (int)db()->lastInsertId();
+    toOwner('New player: +' . $phone, mailHtml('New player joined', esc('+' . $phone), ['Signed up with WhatsApp just now.']));
+  } else $uid = (int)$u['id'];
+  $token = bin2hex(random_bytes(32));
+  q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
+  return ['token' => $token, 'role' => $u['role'] ?? 'player', 'new' => $isNew];
+}
