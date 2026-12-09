@@ -1,0 +1,2 @@
+USE a177262b_digit;
+ALTER TABLE users ADD COLUMN name VARCHAR(40) NULL AFTER phone;

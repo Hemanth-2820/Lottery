@@ -5,6 +5,7 @@ CREATE TABLE users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(190) NULL UNIQUE,
   phone VARCHAR(15) NULL UNIQUE,
+  name VARCHAR(40) NULL,
   role ENUM('player','admin','analyst') NOT NULL DEFAULT 'player',
   wallet DECIMAL(12,2) NOT NULL DEFAULT 0,
   ref_code VARCHAR(10) NOT NULL UNIQUE,

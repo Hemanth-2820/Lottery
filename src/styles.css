@@ -829,3 +829,8 @@ body{position:fixed;inset:0;overscroll-behavior:none;touch-action:manipulation;-
 .wmax span{font-size:13px;color:#cfeee0}.wmax b{font:800 20px var(--mono);color:#7dffc0}.wmax small{grid-column:1/-1;font-size:11.5px;color:#a9d9c4}
 .vc3{--ac:linear-gradient(180deg,#5ff0b0,#12a96a)}.vc4{--ac:linear-gradient(180deg,#ff8af0,#b02fd8)}
 .vc2 .vc-n,.vc3 .vc-n,.vc4 .vc-n{font-size:12px}
+
+/* profile card */
+.pcard{display:flex;align-items:center;gap:14px;margin:6px 0 14px;padding:14px;border-radius:18px;background:linear-gradient(180deg,rgba(70,22,140,.6),rgba(22,7,56,.72));border:1px solid rgba(255,210,63,.25)}
+.pav{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;font:800 22px var(--disp);color:#2a0d00;background:linear-gradient(180deg,#fff27a,#ffcf1f 50%,#f0a000);box-shadow:0 0 14px rgba(255,200,40,.45)}
+.pcard b{display:block;font-size:18px;color:#fff}.pcard small{display:block;font-size:13px;color:#cbb8f2;margin-top:2px;word-break:break-all}

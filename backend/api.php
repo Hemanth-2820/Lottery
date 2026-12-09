@@ -73,6 +73,14 @@ try {
     out(['ok' => true, 'phone' => '+' . $r['phone']] + $l);
   }
 
+  case 'set_name': {         // player saves their profile name
+    $u = user();
+    $n = trim(preg_replace('/\s+/', ' ', (string)arg('name')));
+    if (mb_strlen($n) < 2 || mb_strlen($n) > 40 || !preg_match('/^[\p{L}\p{M} .\'-]+$/u', $n)) fail('Enter your name (letters only, 2 to 40 characters)');
+    q('UPDATE users SET name = ? WHERE id = ?', [$n, $u['id']]);
+    out(['ok' => true, 'name' => $n]);
+  }
+
   case 'link_send': {        // phone player with an old email account: send a code to that email
     $u = user(); if (!linkable($u)) fail('Nothing to link');
     $email = strtolower(trim((string)arg('email')));
@@ -144,7 +152,7 @@ try {
     $ref = q('SELECT r.ref_code FROM referrals x JOIN users r ON r.id = x.referrer_id WHERE x.referee_id = ?', [$u['id']])->fetchColumn();
     $friends = q('SELECT u.email, u.phone, x.created_at FROM referrals x JOIN users u ON u.id = x.referee_id WHERE x.referrer_id = ? ORDER BY x.id DESC LIMIT 50', [$u['id']])->fetchAll();
     foreach ($friends as &$f) { $f['email'] = maskWho($f); unset($f['phone']); }
-    out(['ok' => true, 'user' => ['email' => (string)$u['email'], 'phone' => $u['phone'] ? '+' . $u['phone'] : '', 'can_link' => linkable($u), 'role' => $u['role'], 'wallet' => (float)$u['wallet'], 'held' => (float)$held,
+    out(['ok' => true, 'user' => ['email' => (string)$u['email'], 'phone' => $u['phone'] ? '+' . $u['phone'] : '', 'name' => (string)($u['name'] ?? ''), 'role' => $u['role'], 'wallet' => (float)$u['wallet'], 'held' => (float)$held,
       'ref_code' => $u['ref_code'], 'ref_used' => $ref ?: null, 'friends' => $friends, 'ref_count' => refCount((int)$u['id']), 'wd' => wdInfo((int)$u['id'], (float)$u['wallet'])], 'ref_every' => REF_EVERY, 'min_recharge' => MIN_RECHARGE, 'upi' => ['id' => UPI_ID, 'name' => UPI_NAME], 'bonus' => REF_BONUS]);
   }
 

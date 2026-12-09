@@ -319,7 +319,7 @@ function rateOk(string $key, int $max, int $secs): bool {
 }
 
 // how a player is shown: email if they have one, else +91 number; masked versions for other players
-function who(array $u): string { return !empty($u['email']) ? $u['email'] : '+' . ($u['phone'] ?? ''); }
+function who(array $u): string { $w = !empty($u['email']) ? $u['email'] : '+' . ($u['phone'] ?? ''); return !empty($u['name']) ? $u['name'] . ' (' . $w . ')' : $w; }
 function maskWho(array $u): string {
   if (!empty($u['email'])) { [$n, $d] = explode('@', $u['email']) + [1 => '']; return substr($n, 0, 1) . '***@' . $d; }
   $p = (string)($u['phone'] ?? ''); return $p ? '+91 ' . substr($p, 2, 2) . '******' . substr($p, -2) : '';

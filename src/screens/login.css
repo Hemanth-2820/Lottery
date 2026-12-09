@@ -91,6 +91,12 @@
 .mg-btn.mg-wa{display:flex;align-items:center;justify-content:center;gap:10px;color:#fff;background:linear-gradient(180deg,#5cf08a,#25d366 45%,#128c4a);box-shadow:0 5px 0 #0b6b35,0 0 20px rgba(37,211,102,.55)}
 .mg-btn.mg-wa svg{width:26px;height:26px;fill:#fff}
 .mg-btn.mg-wa span{color:#fff}
+.mg-chat{margin:4px 0 10px;border-radius:18px;overflow:hidden;text-align:left;background:#0b141a;box-shadow:0 0 0 2px rgba(37,211,102,.55),0 8px 20px rgba(0,0,0,.35)}
+.mg-chat-hd{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#1f2c34}
+.mg-chat-hd b{display:block;font-size:14px}.mg-chat-hd small{font-size:11.5px;color:#9fb3bd}
+.mg-chat-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#2a0d00;background:linear-gradient(180deg,#fff27a,#ffd21f 50%,#f5a400)}
+.mg-bubble{margin:14px 12px 14px auto;width:max-content;max-width:85%;padding:8px 12px;border-radius:12px 12px 2px 12px;background:#005c4b;color:#e9fff6;font-weight:700;letter-spacing:.5px}
+.mg-bubble span{margin-left:10px;font-size:11px;color:#53bdeb}
 .mg-wamsg{margin:4px 0 8px;padding:10px 10px 4px;border-radius:18px;background:rgba(20,70,40,.55);box-shadow:inset 0 0 0 2px rgba(37,211,102,.55)}
 .mg-wamsg>span{display:block;font-weight:800;letter-spacing:2px;font-size:13px;color:#b9ffd2;margin-bottom:6px}
 .mg-wait{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}

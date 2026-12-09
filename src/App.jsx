@@ -309,7 +309,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
       </div>
 
       <div className="top">
-        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{/[a-z]/i.test(user[0]) ? user[0].toUpperCase() : '☺'}</b></button>
+        <button className="av" aria-label="Profile" onClick={() => setSheet('p')}><b>{(meX?.name || (/[a-z]/i.test(user[0]) ? user : ''))[0]?.toUpperCase() || '☺'}</b></button>
         <div className="hi">
           <small>{st === 'home' ? ist().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : st === 'res' ? 'Checked line by line' : st === 'tix' ? tickets.length + ' tickets' : show.d.lot + ' · ' + lbl(show.d.h) + ' draw' + (show.left <= CLOSE ? ' · CLOSED' : '')}</small>
           <b id="ttl">{st === 'home' ? <span className="brand"><img alt="" src={import.meta.env.BASE_URL + 'app-logo.png'} /><span>MURUGAN</span></span> : TTL[st]}</b>
@@ -382,8 +382,11 @@ export default function App({ user = 'player@example.com', onLogout }) {
 
       <div className={'sheet' + (sheet === 'p' ? ' on' : '')}>
         <h3>Profile</h3>
-        <p>Signed in as</p><div className="pemail">{user}</div>
-        <button className="pay wide refbtn" onClick={() => setSheet('r')}>🎁 Refer &amp; Earn: friends get ₹{BONUS}</button>
+        <div className="pcard">
+          <span className="pav">{(meX?.name || '?')[0].toUpperCase()}</span>
+          <div><b>{meX?.name || 'Player'}</b><small>📱 {(meX?.phone || user).replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}</small>{meX?.email && <small>✉️ {meX.email}</small>}</div>
+        </div>
+        <button className="pay wide refbtn" onClick={() => setSheet('r')}>🎁 Refer &amp; Earn: 5 friends = ₹{BONUS}</button>
         <button className="pay wide" style={{ background: 'linear-gradient(135deg,#ff7a8a,#ff3d5e)', color: '#fff', boxShadow: '0 0 20px rgba(255,61,94,.5)' }} onClick={onLogout}>Log out</button>
       </div>
 

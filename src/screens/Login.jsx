@@ -5,7 +5,7 @@ import './login.css'
 // Murugan sign-in, built from separate pieces so every part can move:
 // glowing stage background with light rays and sparkles, Lord Murugan header floating,
 // the 5 lottery cards popping in, the "Murugan Lucky Draw" badge with floating balls,
-// and a real glass login card (email -> 6-digit code shown as lottery balls).
+// and a glass login card: Login with WhatsApp (the player sends one message), then a name for new players.
 const A = import.meta.env.BASE_URL + 'art/'
 const CARDS = ['dear', 'kerala', 'goa', 'sikkim', 'punjab']
 const BALLS = [[3, '6%', '8%', 2.4], [7, '84%', '4%', 2.9], [2, '0%', '58%', 3.2], [5, '88%', '56%', 2.6]]   // [number, left, top, seconds]
@@ -35,21 +35,17 @@ function Burst() {
 }
 
 export default function Login({ onLogin }) {
-  // step 0 = "Login with WhatsApp", 1 = waiting for the player's WhatsApp message,
-  // 2 = "played before with email?", 3 = old email, 4 = email code
+  // step 0 = "Login with WhatsApp", 1 = waiting for the player's WhatsApp message, 2 = new player types their name
   const [step, setStep] = useState(0), [ph, setPh] = useState('')
   const [wa, setWa] = useState(null)               // {code, nonce, number, text}
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState(''), [otp, setOtp] = useState(''), [state, setState] = useState('')
-  const [left, setLeft] = useState(0), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const otpRef = useRef(), tm = useRef(), poll = useRef(), checking = useRef(false)
+  const [name, setName] = useState('')
+  const [state, setState] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const nameRef = useRef(), tm = useRef(), poll = useRef(), checking = useRef(false)
   const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 2800) }
-  useEffect(() => { if (left <= 0) return; const t = setTimeout(() => setLeft(l => l - 1), 1000); return () => clearTimeout(t) }, [left])
-  const linking = step >= 3
   const waLink = w => 'https://wa.me/' + w.number + '?text=' + encodeURIComponent(w.text)
   const openWa = w => { try { window.location.href = waLink(w) } catch { window.open(waLink(w), '_blank') } }
 
-  const done = p => { setState('ok'); otpRef.current?.blur(); setTimeout(() => onLogin(p || ph), 2600) }
+  const done = p => { setState('ok'); nameRef.current?.blur(); setTimeout(() => onLogin(p || ph), 1200) }
   const start = () => {
     if (busy) return
     setBusy(true)
@@ -62,7 +58,7 @@ export default function Login({ onLogin }) {
     api('wa_check', { nonce: wa.nonce }).then(r => {
       if (r.waiting) return
       clearInterval(poll.current); setToken(r.token); setPh(r.phone)
-      r.new ? setStep(2) : done(r.phone)
+      r.new ? (setStep(2), setTimeout(() => nameRef.current?.focus(), 400)) : done(r.phone)
     }, x => { clearInterval(poll.current); say(x.message); setStep(0); setWa(null) }).finally(() => { checking.current = false })
   }
   useEffect(() => {
@@ -73,22 +69,14 @@ export default function Login({ onLogin }) {
     return () => { clearInterval(poll.current); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis) }
   }, [step, wa])
 
-  const codeStep = (s, c, text) => { setCode(c); setOtp(''); setState(''); setLeft(30); setStep(s); say(text); setTimeout(() => otpRef.current?.focus(), 400) }
-  const sendLink = e => {
+  const saveName = e => {
     if (e) e.preventDefault()
-    const em = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return say('Enter the email you used before')
+    const n = name.trim().replace(/\s+/g, ' ')
+    if (n.length < 2) return say('Please enter your name')
     setBusy(true)
-    api('link_send', { email: em }).then(r => codeStep(4, r.dev_code || '', 'Code sent to ' + mask(em)), x => say(x.message)).finally(() => setBusy(false))
+    api('set_name', { name: n }).then(() => done(), x => say(x.message)).finally(() => setBusy(false))
   }
-  const type = v => {
-    if (state === 'ok') return
-    v = v.replace(/\D/g, '').slice(0, 6); setOtp(v); setState('')
-    if (v.length < 6) return
-    const bad = m => { setState('bad'); say(m || 'Wrong code. Try again.'); setTimeout(() => { setOtp(''); setState('') }, 700) }
-    api('link_verify', { email: email.trim(), code: v }).then(r => { setToken(r.token); done() }, x => bad(x.message))
-  }
-  const title = state === 'ok' ? 'Vetrivel!' : ['Login', 'Send on WhatsApp', 'Welcome!', 'Old account', 'Enter code'][step]
+  const title = state === 'ok' ? 'Vetrivel!' : ['Login', 'Send on WhatsApp', 'Welcome!'][step]
 
   return (
     <div id="mgl">
@@ -126,38 +114,24 @@ export default function Login({ onLogin }) {
             </>
           ) : step === 1 ? (
             <>
-              <p>Send this message to <b>Murugan</b> on WhatsApp:</p>
-              <div className="mg-wamsg"><span>MURUGAN LOGIN</span><div className="mg-otp ok">{(wa?.code || '').split('').map((d, i) => <span key={i}><img src={A + 'ball' + d + '.webp'} alt={d} /></span>)}</div></div>
+              <p>WhatsApp opened with this message. Just tap <b>Send</b> there.</p>
+              <div className="mg-chat">
+                <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>+{wa?.number.slice(0, 2)} {wa?.number.slice(2, 7)} {wa?.number.slice(7)}</small></div></div>
+                <div className="mg-bubble">{wa?.text}<span>✓✓</span></div>
+              </div>
               <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Logged in!' : 'Waiting for your WhatsApp message…'}</p>
               <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>
               <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>+{wa?.number.slice(0, 2)} {wa?.number.slice(2, 7)} {wa?.number.slice(7)}</b> · <button type="button" className="mg-lnk" onClick={() => { setStep(0); setWa(null) }}>Start again</button></p>
             </>
-          ) : step === 2 ? (
-            <>
-              <p>Your account is ready. Did you play <b>Murugan</b> before with an <b>email</b>?</p>
-              <button className="mg-btn" onClick={done}>No, I'm new <span>›</span></button>
-              <p className="mg-small"><button type="button" className="mg-lnk" onClick={() => setStep(3)}>Yes, bring my old wallet and tickets</button></p>
-            </>
-          ) : step === 3 ? (
-            <form onSubmit={sendLink} noValidate>
-              <p>Enter the email you used before. We'll send a code there once, then your old wallet and tickets move to this mobile number.</p>
-              <label className="mg-field">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3.5 6.5 12 13l8.5-6.5" /></svg>
-                <input type="email" inputMode="email" autoComplete="email" placeholder="Your old email address" value={email} onChange={e => setEmail(e.target.value)} aria-label="Email" />
-              </label>
-              <button className="mg-btn" disabled={busy}>{busy ? 'Sending…' : <>Send code <span>›</span></>}</button>
-              <p className="mg-small"><button type="button" className="mg-lnk" onClick={done}>Skip, I'm new</button></p>
-            </form>
           ) : (
-            <>
-              <p>{linking ? <>Sent to <b>{mask(email.trim())}</b></> : <>Sent on WhatsApp to <b>{maskPh(ph)}</b></>} · <button type="button" className="mg-lnk" onClick={() => setStep(linking ? 3 : 0)}>Change</button></p>
-              <label className={'mg-otp ' + state}>
-                {[0, 1, 2, 3, 4, 5].map(i => <span key={i} className={i === otp.length && state !== 'ok' ? 'cur' : ''}>{otp[i] !== undefined && <img key={otp[i] + i} src={A + 'ball' + otp[i] + '.webp'} alt={otp[i]} />}</span>)}
-                {state === 'ok' && <Burst />}
-                <input ref={otpRef} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e => type(e.target.value)} aria-label="6-digit code" />
+            <form onSubmit={saveName} noValidate>
+              <p>Logged in as <b>{ph.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}</b>. What should we call you?</p>
+              <label className="mg-field">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5" /></svg>
+                <input ref={nameRef} type="text" autoComplete="name" maxLength={40} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} aria-label="Your name" />
               </label>
-              <p className="mg-small">{linking ? 'Check your email inbox (and Spam).' : 'Open WhatsApp, tap Copy code, and paste it here.'} {left > 0 ? 'Send again in 0:' + String(left).padStart(2, '0') : <button type="button" className="mg-lnk" onClick={() => sendLink()}>Send the code again</button>}</p>
-            </>
+              <button className="mg-btn" disabled={busy}>{busy ? 'Saving…' : <>Start playing <span>›</span></>}</button>
+            </form>
           )}
           <div className="mg-foot"><i /><span>♛</span><i /></div>
           <small className="mg-age">By continuing, you confirm you are 18+ or older.</small>
