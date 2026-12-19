@@ -47,9 +47,8 @@ export default function Splash({ onDone }) {
 
       <div className="s5-title">
         <div className="s5-glowbg" />
-        <h1 className="s5-logo" aria-label="Lucky Digits">
-          <span className="l1">{'Lucky'.split('').map((c, i) => <em key={i} data-c={c} style={{ '--i': i }}>{c}</em>)}</span>
-          <span className="l2">{'Digits'.split('').map((c, i) => <em key={i} data-c={c} style={{ '--i': i + 5 }}>{c}</em>)}</span>
+        <h1 className="s5-logo" aria-label="Murugan">
+          <span className="l1">{'Murugan'.split('').map((c, i) => <em key={i} data-c={c} style={{ '--i': i }}>{c}</em>)}</span>
         </h1>
         {[[8, 30], [90, 22], [16, 78], [84, 74], [50, 4]].map(([x, y], i) => <i key={i} className="s5-twk" style={{ left: x + '%', top: y + '%', '--i': i }} />)}
         <strong className="s5-tag"><b>PICK 3</b><i /><b>WIN BIG!</b></strong>

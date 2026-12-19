@@ -45,6 +45,7 @@ export default function Login({ onLogin }) {
   const [ph, setPh] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState(''), [name, setName] = useState(''), [show, setShow] = useState(false)
   const [wa, setWa] = useState(null)               // {nonce, number, text, kind: 'verify'|'reset'}
   const [state, setState] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const [typing, setTyping] = useState(false), card = useRef()
   const tm = useRef(), poll = useRef(), checking = useRef(false), firstRef = useRef()
   const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 3200) }
   const waLink = w => 'https://wa.me/' + w.number + '?text=' + encodeURIComponent(w.text)
@@ -93,14 +94,26 @@ export default function Login({ onLogin }) {
     <input ref={ref} type={show ? 'text' : 'password'} autoComplete={ac} maxLength={72} placeholder={ph2} value={v} onChange={e => set(e.target.value)} aria-label={ph2} />
     <button type="button" className="mg-eye" onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button></label>
 
+  // while typing (and on the longer forms) the big pictures fold away so the form sits at the top, above the keyboard
+  const compact = typing || (mode !== 'login' && mode !== 'wait')
+  const onFocus = e => {
+    if (e.target.tagName !== 'INPUT') return
+    setTyping(true)
+    const el = e.target
+    setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch {} }, 320)
+  }
+  const onBlur = () => setTimeout(() => { if (!card.current?.contains(document.activeElement)) setTyping(false) }, 120)
+  useEffect(() => { document.getElementById('mgl')?.scrollTo({ top: 0, behavior: 'smooth' }) }, [compact, mode])
+
   return (
-    <div id="mgl">
+    <div id="mgl" className={compact ? 'compact' : ''}>
       <div className="mg-sky" />
       <div className="mg-rays" />
       <div className="mg-streak l" /><div className="mg-streak r" />
       <div className="mg-spark">{SPARK.map((s, i) => <i key={i} style={s} />)}</div>
 
       <div className="mg-col">
+        <img className="mg-mini" src={A + 'mg-name.webp'} alt="Murugan" />
         <div className="mg-hero">
           <div className="mg-halo" />
           <img src={A + 'mg-hero.webp'} alt="Lord Murugan" />
@@ -111,11 +124,11 @@ export default function Login({ onLogin }) {
 
         <div className="mg-badge">
           <div className="mg-bglow" />
-          <img src={A + 'mg-badge.webp'} alt="Murugan Lucky Draw" />
+          <img src={A + 'mg-badge.webp'} alt="Murugan" />
           {BALLS.map(([n, x, y, t], i) => <img key={i} className="mg-ball" src={A + 'ball' + n + '.webp'} alt="" style={{ left: x, top: y, '--t': t + 's', '--i': i }} />)}
         </div>
 
-        <div className={'mg-login' + (state === 'ok' ? ' win' : '')}>
+        <div ref={card} onFocus={onFocus} onBlur={onBlur} className={'mg-login' + (state === 'ok' ? ' win' : '')}>
           <div className="mg-title"><span className="lf">❧</span><b>{title}</b><span className="lf r">❧</span></div>
           {mode === 'login' ? (
             <form className="mg-form" onSubmit={e => run(doLogin, e)} noValidate>

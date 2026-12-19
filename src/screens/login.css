@@ -114,3 +114,9 @@
 .mg-form .mg-field,.mg-form .mg-btn{width:100%;min-width:0;box-sizing:border-box}
 .mg-form .mg-field input{width:0}
 .mg-login{box-sizing:border-box;max-width:100%}
+/* typing / long forms: fold the pictures away, small logo on top, form right below it */
+.mg-mini{display:none;width:66%;max-width:300px;margin:4px auto 0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+#mgl.compact .mg-mini{display:block;animation:mgin .45s cubic-bezier(.2,1.3,.4,1) both}
+#mgl.compact .mg-hero,#mgl.compact .mg-cards,#mgl.compact .mg-badge{display:none}
+#mgl.compact .mg-login{margin-top:12px}
+#mgl.compact .mg-col{padding-bottom:40vh}

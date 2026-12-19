@@ -133,13 +133,13 @@ function mailShell(string $hero, string $inner, string $preheader = ''): string 
   . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0b031c" style="background:#0b031c"><tr><td align="center" style="padding:24px 10px">'
   . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px"><tr><td bgcolor="#d9a520" style="padding:2px;border-radius:28px;background:#d9a520;background-image:linear-gradient(160deg,#fff1a8,#e3a91c 30%,#8a5a00 55%,#ffd76a 80%,#b97a10)">'
   . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#1a0640" style="background:#1a0640;border-radius:26px;overflow:hidden">'
-  . '<tr><td style="padding:0;line-height:0"><img src="' . MAIL_IMG . $hero . '" width="600" alt="' . esc(BRAND) . ' Lucky Draw" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:26px 26px 0 0"></td></tr>'
+  . '<tr><td style="padding:0;line-height:0"><img src="' . MAIL_IMG . $hero . '" width="600" alt="' . esc(BRAND) . '" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:26px 26px 0 0"></td></tr>'
   . $inner
   . '<tr><td style="padding:6px 0 0;line-height:0"><img src="' . MAIL_IMG . 'm-cards.jpg" width="600" alt="Dear · Kerala · Goa Queen · Sikkim · Punjab" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>'
   . '<tr><td align="center" style="padding:14px 24px 26px;' . $f . '">'
   . '<div style="color:#ffd23f;font-size:15px;font-weight:bold;letter-spacing:.5px">Vetrivel Muruganukku Arogara 🙏</div>'
   . '<div style="height:1px;background:#3b1a7a;margin:12px 40px"></div>'
-  . '<div style="color:#9c88cf;font-size:11px;line-height:1.6">' . date('d M Y · g:i A') . ' IST<br>Automatic message from ' . esc(BRAND) . ' Lucky Draw · Play responsibly · 18+</div>'
+  . '<div style="color:#9c88cf;font-size:11px;line-height:1.6">' . date('d M Y · g:i A') . ' IST<br>Automatic message from ' . esc(BRAND) . ' · Play responsibly · 18+</div>'
   . '</td></tr></table></td></tr></table></td></tr></table></body></html>';
 }
 
