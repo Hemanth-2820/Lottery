@@ -180,7 +180,7 @@ export default function Login({ onLogin }) {
               {pwField(pw, setPw, 'Create password (min 6)', 'new-password')}
               {pwField(pw2, setPw2, 'Confirm password', 'new-password')}
               <button className="mg-btn mg-wa" disabled={busy}>{busy ? 'Please wait…' : <>{WA_ICON}Verify on WhatsApp</>}</button>
-              <p className="mg-small">We'll open WhatsApp with a code. Send it once from this number to verify it's yours.</p>
+              <p className="mg-small">Next you'll send a code on WhatsApp from this number. Your account is created only after you send it.</p>
               <p className="mg-alt">Already have an account? <button type="button" className="mg-lnk" onClick={() => go('login')}>Login</button></p>
             </form>
           ) : mode === 'forgot' ? (

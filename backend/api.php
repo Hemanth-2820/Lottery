@@ -16,7 +16,9 @@ try {
     if (mb_strlen($name) < 2 || mb_strlen($name) > 40 || !preg_match('/^[\p{L}\p{M} .\'-]+$/u', $name)) fail('Enter your name (letters only, 2 to 40 characters)');
     if ($phone === '') fail('Enter a valid 10-digit mobile number');
     pwOk($pw);
-    if (q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) fail('This number is already registered. Please login.');
+    $ex = q('SELECT role, pass_hash FROM users WHERE phone = ?', [$phone])->fetch();
+    // a number that joined with WhatsApp (no password yet) may add a password here; anyone else must login
+    if ($ex && ($ex['role'] !== 'player' || !empty($ex['pass_hash']))) fail('This number is already registered. Please login.');
     out(waBegin('verify', $phone, ['new_name' => $name, 'new_pass' => password_hash($pw, PASSWORD_DEFAULT)]));
   }
 
@@ -29,10 +31,10 @@ try {
     $bad = fn($k) => (int)q('SELECT COUNT(*) FROM rate_hits WHERE k = ? AND at > NOW() - INTERVAL 15 MINUTE', [$k])->fetchColumn();
     if ($bad('pwbad:' . $phone) >= 8 || $bad('pwbadip:' . $ip) >= 30) fail('Too many wrong tries. Please wait 15 minutes or use Forgot password.', 429);
     $u = q("SELECT * FROM users WHERE phone = ? AND role = 'player'", [$phone])->fetch();
-    if ($u && empty($u['pass_hash'])) fail('No password set for this number yet. Use the WhatsApp tab, or tap Forgot password to create one.');
+    if ($u && empty($u['pass_hash'])) fail('This number has no password yet. Use the WhatsApp tab, or tap Create account with this number to set a password.');
     if (!$u || !password_verify($pw, $u['pass_hash'])) {
       q('INSERT INTO rate_hits (k) VALUES (?), (?)', ['pwbad:' . $phone, substr('pwbadip:' . $ip, 0, 120)]);
-      fail($u ? 'Wrong password. Try again or tap Forgot password.' : 'This number is not registered. Please create an account.');
+      fail($u ? 'Wrong password. Try again or tap Forgot password.' : 'This number is not registered yet. Tap Create account (finish it by sending the WhatsApp code).');
     }
     if (!empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
     q('DELETE FROM rate_hits WHERE k = ?', ['pwbad:' . $phone]);
@@ -77,7 +79,15 @@ try {
     }
     if ($r['purpose'] !== 'verify') fail('Please start again.');
     if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This request was already used. Please start again.');
-    if (q('SELECT 1 FROM users WHERE phone = ?', [$r['phone']])->fetch()) fail('This number is already registered. Please login.');
+    $ex = q('SELECT * FROM users WHERE phone = ?', [$r['phone']])->fetch();
+    if ($ex) {   // WhatsApp-only account: add the password (and name if missing), keep wallet and history
+      if ($ex['role'] !== 'player' || !empty($ex['pass_hash'])) fail('This number is already registered. Please login.');
+      if (!empty($ex['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+      q('UPDATE users SET pass_hash = ?, name = COALESCE(NULLIF(name, \'\'), ?) WHERE id = ?', [$r['new_pass'], $r['new_name'], $ex['id']]);
+      q('UPDATE wa_logins SET new_pass = NULL WHERE id = ?', [$r['id']]);
+      $nm = (string)q('SELECT name FROM users WHERE id = ?', [$ex['id']])->fetchColumn();
+      out(['ok' => true, 'token' => newSession((int)$ex['id']), 'role' => 'player', 'name' => $nm, 'phone' => '+' . $r['phone']]);
+    }
     do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
     q("INSERT INTO users (phone, name, pass_hash, role, ref_code) VALUES (?, ?, ?, 'player', ?)", [$r['phone'], $r['new_name'], $r['new_pass'], $rc]);
     $uid = (int)db()->lastInsertId();
