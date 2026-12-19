@@ -6,6 +6,7 @@ CREATE TABLE users (
   email VARCHAR(190) NULL UNIQUE,
   phone VARCHAR(15) NULL UNIQUE,
   name VARCHAR(40) NULL,
+  pass_hash VARCHAR(255) NULL,
   role ENUM('player','admin','analyst') NOT NULL DEFAULT 'player',
   wallet DECIMAL(12,2) NOT NULL DEFAULT 0,
   ref_code VARCHAR(10) NOT NULL UNIQUE,
@@ -127,4 +128,20 @@ CREATE TABLE referrals (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (referrer_id) REFERENCES users(id),
   FOREIGN KEY (referee_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- WhatsApp check: the player sends "MURUGAN VERIFY/RESET <code>" to our number, the webhook marks it verified
+CREATE TABLE wa_logins (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code CHAR(6) NOT NULL,
+  nonce_hash CHAR(64) NOT NULL,
+  purpose ENUM('login','verify','reset') NOT NULL DEFAULT 'login',
+  want_phone VARCHAR(15) NULL,
+  new_name VARCHAR(40) NULL,
+  new_pass VARCHAR(255) NULL,
+  phone VARCHAR(15) NULL,
+  status ENUM('pending','verified','used') NOT NULL DEFAULT 'pending',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  verified_at DATETIME NULL,
+  INDEX (code, status), INDEX (nonce_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

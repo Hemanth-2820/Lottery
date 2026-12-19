@@ -5,13 +5,12 @@ import './login.css'
 // Murugan sign-in, built from separate pieces so every part can move:
 // glowing stage background with light rays and sparkles, Lord Murugan header floating,
 // the 5 lottery cards popping in, the "Murugan Lucky Draw" badge with floating balls,
-// and a glass login card: Login with WhatsApp (the player sends one message), then a name for new players.
+// and a glass login card: mobile number + password. Sign up and Forgot password prove the number on WhatsApp
+// (the player sends one message with a code from that number).
 const A = import.meta.env.BASE_URL + 'art/'
 const CARDS = ['dear', 'kerala', 'goa', 'sikkim', 'punjab']
 const BALLS = [[3, '6%', '8%', 2.4], [7, '84%', '4%', 2.9], [2, '0%', '58%', 3.2], [5, '88%', '56%', 2.6]]   // [number, left, top, seconds]
 const SPARK = [...Array(26)].map((_, i) => ({ '--x': (i * 37 + 7) % 100 + '%', '--t': 5 + (i * 13) % 6 + 's', '--dl': -((i * 29) % 90) / 10 + 's', '--s': 2 + (i * 7) % 3 + 'px' }))
-const mask = e => { const [n, d] = e.split('@'); return n[0] + '***@' + d }
-const maskPh = p => '+91 ' + p.slice(0, 2) + '******' + p.slice(-2)
 
 // firework of gold glitter when the code is right
 function Burst() {
@@ -34,49 +33,65 @@ function Burst() {
   return <canvas ref={ref} className="mg-burst" />
 }
 
+const WA_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .5l-.4.6-.3.3c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.2.5.1.6 0l.9-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.4.2.5.3.1.2.1.7-.1 1.4Z" /></svg>
+const PH_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></svg>
+const KEY_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>
+const USER_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5" /></svg>
+const fmt = n => '+' + n.slice(0, 2) + ' ' + n.slice(2, 7) + ' ' + n.slice(7)
+
 export default function Login({ onLogin }) {
-  // step 0 = "Login with WhatsApp", 1 = waiting for the player's WhatsApp message, 2 = new player types their name
-  const [step, setStep] = useState(0), [ph, setPh] = useState('')
-  const [wa, setWa] = useState(null)               // {code, nonce, number, text}
-  const [name, setName] = useState('')
+  // mode: login (mobile + password) | signup | forgot | wait (send the WhatsApp message) | newpw (forgot: type new password)
+  const [mode, setMode] = useState('login')
+  const [ph, setPh] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState(''), [name, setName] = useState(''), [show, setShow] = useState(false)
+  const [wa, setWa] = useState(null)               // {nonce, number, text, kind: 'verify'|'reset'}
   const [state, setState] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const nameRef = useRef(), tm = useRef(), poll = useRef(), checking = useRef(false)
-  const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 2800) }
+  const tm = useRef(), poll = useRef(), checking = useRef(false), firstRef = useRef()
+  const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 3200) }
   const waLink = w => 'https://wa.me/' + w.number + '?text=' + encodeURIComponent(w.text)
   const openWa = w => { try { window.location.href = waLink(w) } catch { window.open(waLink(w), '_blank') } }
+  const digits = ph.replace(/\D/g, '').slice(-10)
+  const go = m => { setMode(m); setPw(''); setPw2(''); setWa(null); setState(''); setTimeout(() => firstRef.current?.focus(), 150) }
 
-  const done = p => { setState('ok'); nameRef.current?.blur(); setTimeout(() => onLogin(p || ph), 1200) }
-  const start = () => {
-    if (busy) return
-    setBusy(true)
-    api('wa_start', {}).then(r => { setWa(r); setStep(1); setState(''); openWa(r) }, x => say(x.message)).finally(() => setBusy(false))
+  const done = r => {
+    setToken(r.token)
+    try { r.name ? localStorage.setItem('l3name', r.name) : localStorage.removeItem('l3name') } catch {}
+    setState('ok'); setTimeout(() => onLogin(r.phone), 1200)
   }
+  const run = (fn, e) => { if (e) e.preventDefault(); if (busy) return; const err = fn(); if (typeof err === 'string') return say(err) }
+  const phErr = () => !/^[6-9]\d{9}$/.test(digits) ? 'Enter your 10-digit mobile number' : ''
+  const pwErr = () => pw.length < 6 ? 'Password must be at least 6 characters' : pw !== pw2 ? 'Both passwords must match' : ''
+  const call = (a, d, then) => { setBusy(true); api(a, d).then(then, x => say(x.message)).finally(() => setBusy(false)) }
+
+  const doLogin = () => phErr() || (pw ? call('login', { phone: digits, password: pw }, done) : 'Enter your password')
+  const doSignup = () => (name.trim().length < 2 ? 'Enter your name' : '') || phErr() || pwErr() ||
+    call('register', { name: name.trim(), phone: digits, password: pw }, r => { setWa({ ...r, kind: 'verify' }); setMode('wait'); openWa(r) })
+  const doForgot = () => phErr() || call('forgot', { phone: digits }, r => { setWa({ ...r, kind: 'reset' }); setMode('wait'); openWa(r) })
+  const doNewPw = () => pwErr() || call('reset_set', { nonce: wa.nonce, password: pw }, done)
+
   // ask the server every 2 s (and right away when the player comes back from WhatsApp)
   const check = () => {
     if (!wa || checking.current) return
     checking.current = true
     api('wa_check', { nonce: wa.nonce }).then(r => {
       if (r.waiting) return
-      clearInterval(poll.current); setToken(r.token); setPh(r.phone)
-      r.new ? (setStep(2), setTimeout(() => nameRef.current?.focus(), 400)) : done(r.phone)
-    }, x => { clearInterval(poll.current); say(x.message); setStep(0); setWa(null) }).finally(() => { checking.current = false })
+      clearInterval(poll.current)
+      if (r.reset) { setPw(''); setPw2(''); setMode('newpw'); setTimeout(() => firstRef.current?.focus(), 300) } else done(r)
+    }, x => { clearInterval(poll.current); say(x.message); go(wa.kind === 'reset' ? 'forgot' : 'signup') }).finally(() => { checking.current = false })
   }
   useEffect(() => {
-    if (step !== 1 || !wa) return
+    if (mode !== 'wait' || !wa) return
     poll.current = setInterval(check, 2000)
     const vis = () => { if (!document.hidden) check() }
     document.addEventListener('visibilitychange', vis); window.addEventListener('focus', vis)
     return () => { clearInterval(poll.current); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis) }
-  }, [step, wa])
+  }, [mode, wa])
 
-  const saveName = e => {
-    if (e) e.preventDefault()
-    const n = name.trim().replace(/\s+/g, ' ')
-    if (n.length < 2) return say('Please enter your name')
-    setBusy(true)
-    api('set_name', { name: n }).then(r => { try { localStorage.setItem('l3name', r.name || n) } catch {} done() }, x => say(x.message)).finally(() => setBusy(false))
-  }
-  const title = state === 'ok' ? 'Vetrivel!' : ['Login', 'Send on WhatsApp', 'Welcome!'][step]
+  const title = state === 'ok' ? 'Vetrivel!' : { login: 'Login', signup: 'Create account', forgot: 'Forgot password', wait: 'Send on WhatsApp', newpw: 'New password' }[mode]
+  const phoneField = <label className="mg-field">{PH_ICON}<span className="mg-cc">+91</span>
+    <input ref={mode === 'signup' ? undefined : firstRef} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} placeholder="Mobile number" value={ph} onChange={e => setPh(e.target.value.replace(/[^\d ]/g, ''))} aria-label="Mobile number" /></label>
+  const pwField = (v, set, ph2, ac, ref) => <label className="mg-field">{KEY_ICON}
+    <input ref={ref} type={show ? 'text' : 'password'} autoComplete={ac} maxLength={72} placeholder={ph2} value={v} onChange={e => set(e.target.value)} aria-label={ph2} />
+    <button type="button" className="mg-eye" onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button></label>
 
   return (
     <div id="mgl">
@@ -102,35 +117,48 @@ export default function Login({ onLogin }) {
 
         <div className={'mg-login' + (state === 'ok' ? ' win' : '')}>
           <div className="mg-title"><span className="lf">❧</span><b>{title}</b><span className="lf r">❧</span></div>
-          {step === 0 ? (
+          {mode === 'login' ? (
+            <form className="mg-form" onSubmit={e => run(doLogin, e)} noValidate>
+              {phoneField}
+              {pwField(pw, setPw, 'Password', 'current-password')}
+              <button type="button" className="mg-lnk mg-forgot" onClick={() => go('forgot')}>Forgot password?</button>
+              <button className="mg-btn" disabled={busy}>{busy ? 'Logging in…' : <>Login <span>›</span></>}</button>
+              <p className="mg-alt">New player? <button type="button" className="mg-lnk" onClick={() => go('signup')}>Create account</button></p>
+            </form>
+          ) : mode === 'signup' ? (
+            <form className="mg-form" onSubmit={e => run(doSignup, e)} noValidate>
+              <label className="mg-field">{USER_ICON}<input ref={firstRef} type="text" autoComplete="name" maxLength={40} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} aria-label="Your name" /></label>
+              {phoneField}
+              {pwField(pw, setPw, 'Create password (min 6)', 'new-password')}
+              {pwField(pw2, setPw2, 'Confirm password', 'new-password')}
+              <button className="mg-btn mg-wa" disabled={busy}>{busy ? 'Please wait…' : <>{WA_ICON}Verify on WhatsApp</>}</button>
+              <p className="mg-small">We'll open WhatsApp with a code. Send it once from this number to verify it's yours.</p>
+              <p className="mg-alt">Already have an account? <button type="button" className="mg-lnk" onClick={() => go('login')}>Login</button></p>
+            </form>
+          ) : mode === 'forgot' ? (
+            <form className="mg-form" onSubmit={e => run(doForgot, e)} noValidate>
+              <p>Enter your registered mobile number. You'll send a code from its WhatsApp, then set a new password.</p>
+              {phoneField}
+              <button className="mg-btn mg-wa" disabled={busy}>{busy ? 'Please wait…' : <>{WA_ICON}Verify on WhatsApp</>}</button>
+              <p className="mg-alt"><button type="button" className="mg-lnk" onClick={() => go('login')}>‹ Back to login</button></p>
+            </form>
+          ) : mode === 'wait' ? (
             <>
-              <p>Log in with your <b>WhatsApp</b>. No password, no code to type.</p>
-              <ol className="mg-steps">
-                <li><i>1</i>Tap the button below</li>
-                <li><i>2</i>WhatsApp opens. Just tap <b>Send</b></li>
-                <li><i>3</i>Come back here. You're in!</li>
-              </ol>
-              <button className="mg-btn mg-wa" disabled={busy} onClick={start}>{busy ? 'Opening…' : <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .5l-.4.6-.3.3c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.2.5.1.6 0l.9-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.4.2.5.3.1.2.1.7-.1 1.4Z" /></svg>Login with WhatsApp</>}</button>
-            </>
-          ) : step === 1 ? (
-            <>
-              <p>WhatsApp opened with this message. Just tap <b>Send</b> there.</p>
+              <p>WhatsApp opened with this message. Send it from <b>{fmt('91' + digits)}</b>.</p>
               <div className="mg-chat">
-                <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>+{wa?.number.slice(0, 2)} {wa?.number.slice(2, 7)} {wa?.number.slice(7)}</small></div></div>
+                <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>{wa && fmt(wa.number)}</small></div></div>
                 <div className="mg-bubble">{wa?.text}<span>✓✓</span></div>
               </div>
-              <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Logged in!' : 'Waiting for your WhatsApp message…'}</p>
+              <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
               <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>
-              <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>+{wa?.number.slice(0, 2)} {wa?.number.slice(2, 7)} {wa?.number.slice(7)}</b> · <button type="button" className="mg-lnk" onClick={() => { setStep(0); setWa(null) }}>Start again</button></p>
+              <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : 'signup')}>Start again</button></p>
             </>
           ) : (
-            <form onSubmit={saveName} noValidate>
-              <p>Logged in as <b>{ph.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}</b>. What should we call you?</p>
-              <label className="mg-field">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5" /></svg>
-                <input ref={nameRef} type="text" autoComplete="name" maxLength={40} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} aria-label="Your name" />
-              </label>
-              <button className="mg-btn" disabled={busy}>{busy ? 'Saving…' : <>Start playing <span>›</span></>}</button>
+            <form className="mg-form" onSubmit={e => run(doNewPw, e)} noValidate>
+              <p>Number verified ✅ Set a new password for <b>{fmt('91' + digits)}</b>.</p>
+              {pwField(pw, setPw, 'New password (min 6)', 'new-password', firstRef)}
+              {pwField(pw2, setPw2, 'Confirm password', 'new-password')}
+              <button className="mg-btn" disabled={busy}>{busy ? 'Saving…' : <>Save &amp; login <span>›</span></>}</button>
             </form>
           )}
           <div className="mg-foot"><i /><span>♛</span><i /></div>

@@ -8,69 +8,81 @@ try {
   switch ($_GET['a'] ?? '') {
 
   // ================= sign in =================
-  case 'send_otp': {          // player app: {phone} -> code on WhatsApp.  email still works: {email} -> code by email
+  // Players: mobile number + password. WhatsApp is used only to prove the number is theirs
+  // (sign up and forgot password): the player sends "MURUGAN VERIFY 123456" / "MURUGAN RESET 123456" to our number.
+  case 'register': {         // {name, phone, password} -> code to send on WhatsApp
+    $name = trim(preg_replace('/\s+/', ' ', (string)arg('name')));
+    $phone = normPhone((string)arg('phone')); $pw = (string)arg('password');
+    if (mb_strlen($name) < 2 || mb_strlen($name) > 40 || !preg_match('/^[\p{L}\p{M} .\'-]+$/u', $name)) fail('Enter your name (letters only, 2 to 40 characters)');
+    if ($phone === '') fail('Enter a valid 10-digit mobile number');
+    pwOk($pw);
+    if (q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) fail('This number is already registered. Please login.');
+    out(waBegin('verify', $phone, ['new_name' => $name, 'new_pass' => password_hash($pw, PASSWORD_DEFAULT)]));
+  }
+
+  case 'login': {            // {phone, password}
+    $phone = normPhone((string)arg('phone')); $pw = (string)arg('password');
+    if ($phone === '') fail('Enter a valid 10-digit mobile number');
+    if ($pw === '') fail('Enter your password');
+    // stop password guessing: 8 wrong tries per number / 30 per device in 15 minutes
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $bad = fn($k) => (int)q('SELECT COUNT(*) FROM rate_hits WHERE k = ? AND at > NOW() - INTERVAL 15 MINUTE', [$k])->fetchColumn();
+    if ($bad('pwbad:' . $phone) >= 8 || $bad('pwbadip:' . $ip) >= 30) fail('Too many wrong tries. Please wait 15 minutes or use Forgot password.', 429);
+    $u = q("SELECT * FROM users WHERE phone = ? AND role = 'player'", [$phone])->fetch();
+    if (!$u || empty($u['pass_hash']) || !password_verify($pw, $u['pass_hash'])) {
+      q('INSERT INTO rate_hits (k) VALUES (?), (?)', ['pwbad:' . $phone, substr('pwbadip:' . $ip, 0, 120)]);
+      fail($u ? 'Wrong password. Try again or tap Forgot password.' : 'This number is not registered. Please create an account.');
+    }
+    if (!empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+    q('DELETE FROM rate_hits WHERE k = ?', ['pwbad:' . $phone]);
+    out(['ok' => true, 'token' => newSession((int)$u['id']), 'role' => 'player', 'name' => (string)$u['name'], 'phone' => '+' . $phone]);
+  }
+
+  case 'forgot': {           // {phone} -> code to send on WhatsApp from that same number
     $phone = normPhone((string)arg('phone'));
-    $email = strtolower(trim((string)arg('email')));
-    if ($phone === '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail(arg('phone') !== null ? 'Enter a valid 10-digit mobile number' : 'Enter a valid email address');
-    $col = $phone !== '' ? 'phone' : 'email'; $id = $phone !== '' ? $phone : $email;
-    $last = q("SELECT created_at FROM otps WHERE $col = ? ORDER BY id DESC LIMIT 1", [$id])->fetchColumn();
-    if ($last && time() - strtotime($last) < 30) fail('Please wait 30 seconds before asking again');
-    // every WhatsApp code costs money: max 5 codes per number and 15 per device/IP in an hour
-    if (!rateOk('otp:' . $id, 5, 3600) || !rateOk('otpip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 15, 3600)) fail('Too many codes asked. Please try again after some time.');
-    $code = (string)random_int(100000, 999999);
-    q("DELETE FROM otps WHERE $col = ?", [$id]);
-    q("INSERT INTO otps ($col, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)", [$id, hash('sha256', $code)]);
-    $sent = $phone !== '' ? waOtp($phone, $code) : sendCode($email, $code);
-    if (!$sent && !DEV_SHOW_OTP) fail($phone !== '' ? 'Could not send the WhatsApp code. Make sure this number has WhatsApp.' : 'Could not send the email. Try again.', 500);
-    out(['ok' => true] + (DEV_SHOW_OTP ? ['dev_code' => $code] : []));
+    if ($phone === '') fail('Enter a valid 10-digit mobile number');
+    $u = q("SELECT * FROM users WHERE phone = ? AND role = 'player'", [$phone])->fetch();
+    if (!$u) fail('This number is not registered. Please create an account.');
+    if (!empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+    out(waBegin('reset', $phone));
   }
 
-  case 'verify_otp': {
-    $phone = normPhone((string)arg('phone'));
-    $email = strtolower(trim((string)arg('email'))); $code = (string)arg('code');
-    $col = $phone !== '' ? 'phone' : 'email'; $id = $phone !== '' ? $phone : $email;
-    if ($id === '') fail('Enter your mobile number again');
-    $o = q("SELECT * FROM otps WHERE $col = ? ORDER BY id DESC LIMIT 1", [$id])->fetch();
-    if (!$o || strtotime($o['expires_at']) < time()) fail('Code expired. Ask for a new one.');
-    if ($o['attempts'] >= 5) fail('Too many tries. Ask for a new code.');
-    if (!hash_equals($o['code_hash'], hash('sha256', $code))) { q('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', [$o['id']]); fail('Wrong code. Try again.'); }
-    q("DELETE FROM otps WHERE $col = ?", [$id]);
-    $role = $phone === '' && in_array($email, ADMIN_EMAILS, true) ? 'admin' : ($phone === '' && in_array($email, ANALYST_EMAILS, true) ? 'analyst' : 'player');
-    $u = q("SELECT * FROM users WHERE $col = ?", [$id])->fetch();
-    if ($u && !empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
-    $isNew = false;
-    if (!$u) {
-      $isNew = true;
-      do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
-      q("INSERT INTO users ($col, role, ref_code) VALUES (?,?,?)", [$id, $role, $rc]);
-      $uid = (int)db()->lastInsertId();
-      if ($role === 'player') {
-        if ($email !== '' && $phone === '') mailLater($email, 'Welcome to ' . BRAND . ' 🙏', mailHtml('Welcome!', 'Vetrivel Muruganukku Arogara', ['Your account is ready. Add money to your wallet and pick your lucky numbers.', 'Your invite code: <b>' . $rc . '</b>']));
-        toOwner('New player: ' . ($phone !== '' ? '+' . $phone : $email), mailHtml('New player joined', esc($phone !== '' ? '+' . $phone : $email), ['Signed up just now.']));
-      }
-    } else { $uid = (int)$u['id']; if ($u['role'] !== $role && $role !== 'player') q('UPDATE users SET role = ? WHERE id = ?', [$role, $uid]); }
-    $token = bin2hex(random_bytes(32));
-    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
-    out(['ok' => true, 'token' => $token, 'role' => $role, 'new' => $isNew]);
-  }
-
-  case 'wa_start': {         // step 1: app gets a 6-digit code and opens WhatsApp with "MURUGAN LOGIN <code>"
-    if (!rateOk('wastart:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) fail('Too many tries. Please try again later.');
-    q("DELETE FROM wa_logins WHERE created_at < NOW() - INTERVAL 1 DAY");
-    do { $code = (string)random_int(100000, 999999); } while (q("SELECT 1 FROM wa_logins WHERE code = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE", [$code])->fetch());
-    $nonce = bin2hex(random_bytes(24));
-    q('INSERT INTO wa_logins (code, nonce_hash) VALUES (?, ?)', [$code, hash('sha256', $nonce)]);
-    out(['ok' => true, 'code' => $code, 'nonce' => $nonce, 'number' => WA_NUMBER, 'text' => 'MURUGAN LOGIN ' . $code]);
-  }
-
-  case 'wa_check': {         // step 3: app asks every 2 s; once WhatsApp told us who sent the code, it signs that number in
+  case 'wa_check': {         // {nonce}: app asks every 2 s whether the WhatsApp message came
     $r = q("SELECT * FROM wa_logins WHERE nonce_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [hash('sha256', (string)arg('nonce'))])->fetch();
-    if (!$r) fail('This login expired. Please start again.');
+    if (!$r) fail('This request expired. Please start again.');
     if ($r['status'] === 'pending') out(['ok' => true, 'waiting' => true]);
-    if ($r['status'] === 'used') fail('This login was already used. Please start again.');
-    if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This login was already used. Please start again.');
-    $l = phoneLogin($r['phone']);
-    out(['ok' => true, 'phone' => '+' . $r['phone']] + $l);
+    if ($r['status'] === 'used') fail('This request was already used. Please start again.');
+    if ($r['purpose'] === 'reset') out(['ok' => true, 'reset' => true]);          // number proven: app now asks for the new password
+    if ($r['purpose'] !== 'verify') fail('Please start again.');
+    if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This request was already used. Please start again.');
+    if (q('SELECT 1 FROM users WHERE phone = ?', [$r['phone']])->fetch()) fail('This number is already registered. Please login.');
+    do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
+    q("INSERT INTO users (phone, name, pass_hash, role, ref_code) VALUES (?, ?, ?, 'player', ?)", [$r['phone'], $r['new_name'], $r['new_pass'], $rc]);
+    $uid = (int)db()->lastInsertId();
+    q('UPDATE wa_logins SET new_pass = NULL WHERE id = ?', [$r['id']]);
+    toOwner('New player: +' . $r['phone'], mailHtml('New player joined', esc($r['new_name'] . ' · +' . $r['phone']), ['Signed up just now.']));
+    out(['ok' => true, 'token' => newSession($uid), 'role' => 'player', 'new' => true, 'name' => (string)$r['new_name'], 'phone' => '+' . $r['phone']]);
+  }
+
+  case 'reset_set': {        // {nonce, password}: after the RESET message, save the new password and log in
+    $pw = (string)arg('password'); pwOk($pw);
+    $r = q("SELECT * FROM wa_logins WHERE nonce_hash = ? AND purpose = 'reset' AND created_at > NOW() - INTERVAL 15 MINUTE", [hash('sha256', (string)arg('nonce'))])->fetch();
+    if (!$r || $r['status'] !== 'verified') fail('This request expired. Please start again.');
+    if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This request was already used. Please start again.');
+    $u = q("SELECT * FROM users WHERE phone = ? AND role = 'player'", [$r['phone']])->fetch();
+    if (!$u) fail('Account not found.');
+    if (!empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+    q('UPDATE users SET pass_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
+    q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);                 // log out every other phone
+    q('DELETE FROM rate_hits WHERE k = ?', ['pwbad:' . $r['phone']]);
+    out(['ok' => true, 'token' => newSession((int)$u['id']), 'role' => 'player', 'name' => (string)$u['name'], 'phone' => '+' . $r['phone']]);
+  }
+
+  case 'change_password': {  // logged-in player: {old, password}
+    $u = user(); $pw = (string)arg('password'); pwOk($pw);
+    if (empty($u['pass_hash']) || !password_verify((string)arg('old'), $u['pass_hash'])) fail('Current password is wrong');
+    q('UPDATE users SET pass_hash = ? WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $u['id']]);
+    out(['ok' => true]);
   }
 
   case 'set_name': {         // player saves their profile name
@@ -79,41 +91,6 @@ try {
     if (mb_strlen($n) < 2 || mb_strlen($n) > 40 || !preg_match('/^[\p{L}\p{M} .\'-]+$/u', $n)) fail('Enter your name (letters only, 2 to 40 characters)');
     q('UPDATE users SET name = ? WHERE id = ?', [$n, $u['id']]);
     out(['ok' => true, 'name' => $n]);
-  }
-
-  case 'link_send': {        // phone player with an old email account: send a code to that email
-    $u = user(); if (!linkable($u)) fail('Nothing to link');
-    $email = strtolower(trim((string)arg('email')));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address');
-    $old = q("SELECT * FROM users WHERE email = ? AND role = 'player'", [$email])->fetch();
-    if (!$old) fail('No account found with this email');
-    if (!empty($old['phone'])) fail('This email account is already linked to a mobile number');
-    if (!rateOk('link:' . $u['id'], 5, 3600)) fail('Too many tries. Please try again later.');
-    $code = (string)random_int(100000, 999999);
-    q('DELETE FROM otps WHERE email = ?', [$email]);
-    q('INSERT INTO otps (email, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)', [$email, hash('sha256', $code)]);
-    if (!sendCode($email, $code) && !DEV_SHOW_OTP) fail('Could not send the email. Try again.', 500);
-    out(['ok' => true] + (DEV_SHOW_OTP ? ['dev_code' => $code] : []));
-  }
-
-  case 'link_verify': {      // move this mobile number onto the old email account (wallet, tickets, referrals stay)
-    $u = user(); if (!linkable($u)) fail('Nothing to link');
-    $email = strtolower(trim((string)arg('email'))); $code = (string)arg('code');
-    $o = q('SELECT * FROM otps WHERE email = ? ORDER BY id DESC LIMIT 1', [$email])->fetch();
-    if (!$o || strtotime($o['expires_at']) < time()) fail('Code expired. Ask for a new one.');
-    if ($o['attempts'] >= 5) fail('Too many tries. Ask for a new code.');
-    if (!hash_equals($o['code_hash'], hash('sha256', $code))) { q('UPDATE otps SET attempts = attempts + 1 WHERE id = ?', [$o['id']]); fail('Wrong code. Try again.'); }
-    $old = q("SELECT * FROM users WHERE email = ? AND role = 'player'", [$email])->fetch();
-    if (!$old || !empty($old['phone'])) fail('This email account cannot be linked');
-    db()->beginTransaction();
-    q('DELETE FROM otps WHERE email = ?', [$email]);
-    q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
-    q('DELETE FROM users WHERE id = ?', [$u['id']]);                    // the new phone account is empty (checked by linkable)
-    q('UPDATE users SET phone = ? WHERE id = ?', [$u['phone'], $old['id']]);
-    $token = bin2hex(random_bytes(32));
-    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $old['id']]);
-    db()->commit();
-    out(['ok' => true, 'token' => $token]);
   }
 
   case 'admin_login': {   // admin panel: password only, no email code

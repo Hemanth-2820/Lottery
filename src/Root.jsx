@@ -5,7 +5,7 @@ import InstallGate, { mustInstall } from './screens/InstallGate.jsx'
 import Splash from './screens/Splash.jsx'
 import { applyConfig } from './lib/lottery.js'
 import { setBonus } from './screens/Refer.jsx'
-import { api, LIVE } from './lib/api.js'
+import { api, LIVE, getToken } from './lib/api.js'
 
 // Flow:
 // 0. On opening / refreshing: plays the 3D prize wheel onboarding splash screen (tap to skip).
@@ -36,6 +36,13 @@ export default function Root() {
     try { localStorage.removeItem('l3user'); localStorage.removeItem('l3name') } catch { /* private mode */ }
     setUser(null)
   }
+
+  // old or removed account (session gone on the server): back to the login screen
+  useEffect(() => {
+    if (!user || !LIVE) return
+    if (!getToken()) { logout(); return }
+    api('me').catch(e => { if (e.status === 401) logout() })
+  }, [user])
 
   // Step 0: Onboarding splash screen
   if (splash) return <Splash onDone={() => setSplash(false)} />

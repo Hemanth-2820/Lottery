@@ -1,6 +1,8 @@
 <?php
 // Meta WhatsApp webhook. Callback URL: https://api.fashionsnap.in/wa_webhook.php
 // GET  = Meta checks the URL once (hub.challenge).  POST = a player sent us a WhatsApp message.
+// The player sends "MURUGAN VERIFY 123456" (sign up) or "MURUGAN RESET 123456" (forgot password)
+// from their own WhatsApp: that proves the mobile number is theirs.
 define('LUCKY3', 1);
 require __DIR__ . '/lib.php';
 
@@ -18,15 +20,25 @@ $j = json_decode($raw, true) ?: [];
 foreach ($j['entry'] ?? [] as $e) foreach ($e['changes'] ?? [] as $c) foreach ($c['value']['messages'] ?? [] as $m) {
   $from = preg_replace('/\D/', '', (string)($m['from'] ?? ''));
   $text = strtoupper((string)($m['text']['body'] ?? ''));
-  if ($from === '' || !preg_match('/LOGIN\D*(\d{6})/', $text, $mm)) {
-    if ($from !== '') waText($from, "🙏 Vetrivel! To log in, open the Murugan app and tap \"Login with WhatsApp\".");
+  if ($from === '') continue;
+  if (!preg_match('/(VERIFY|RESET)\D*(\d{6})/', $text, $mm)) {
+    waText($from, "🙏 Vetrivel! Open the Murugan app to login. New here? Tap \"Create account\".");
     continue;
   }
-  $r = q("SELECT * FROM wa_logins WHERE code = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE ORDER BY id DESC LIMIT 1", [$mm[1]])->fetch();
-  if (!$r) { waText($from, 'This login code has expired. Please open the Murugan app and tap "Login with WhatsApp" again.'); continue; }
+  $purpose = $mm[1] === 'RESET' ? 'reset' : 'verify';
+  $r = q("SELECT * FROM wa_logins WHERE code = ? AND purpose = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE ORDER BY id DESC LIMIT 1", [$mm[2], $purpose])->fetch();
+  if (!$r) { waText($from, 'This code has expired. Please open the Murugan app and try again.'); continue; }
+  // the message must come from the same number the player typed in the app
+  if ((string)$r['want_phone'] !== $from) {
+    $w = (string)$r['want_phone'];
+    waText($from, 'This code is for +' . substr($w, 0, 2) . ' ' . substr($w, 2, 5) . ' ' . substr($w, 7) . ". Please send it from WhatsApp on that number.");
+    continue;
+  }
   $blocked = q('SELECT blocked FROM users WHERE phone = ?', [$from])->fetchColumn();
   if ($blocked) { waText($from, 'Your account is blocked. Please contact support.'); continue; }
   q("UPDATE wa_logins SET status = 'verified', phone = ?, verified_at = NOW() WHERE id = ? AND status = 'pending'", [$from, $r['id']]);
-  waText($from, "✅ Login successful! Go back to the Murugan app. 🍀\nIf this wasn't you, ignore this message.");
+  waText($from, $purpose === 'reset'
+    ? "✅ Number verified! Go back to the Murugan app and set your new password. 🔑\nIf this wasn't you, ignore this message."
+    : "✅ Number verified! Go back to the Murugan app. Your account is ready. 🍀");
 }
 http_response_code(200); echo 'ok';

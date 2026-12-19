@@ -102,3 +102,11 @@
 .mg-wait{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
 .mg-spin{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:#ffd23f;animation:mgsp .8s linear infinite}
 @keyframes mgsp{to{transform:rotate(360deg)}}
+/* mobile + password login */
+.mg-form{display:grid;gap:12px}
+.mg-form .mg-btn{margin-top:4px}
+.mg-cc{color:#fff;font-weight:800;letter-spacing:1px;font-size:16px;padding-right:8px;border-right:1.5px solid rgba(226,123,255,.6)}
+.mg-eye{flex:none;background:none;border:0;padding:4px 2px;color:#ffd23f;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.mg-forgot{justify-self:end;font-size:13.5px;margin-top:-4px}
+.mg-alt{margin:2px 0 0!important;font-size:14px}
+.mg-form p{margin:0}

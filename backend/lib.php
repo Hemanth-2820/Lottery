@@ -366,3 +366,26 @@ function phoneLogin(string $phone): array {
   q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
   return ['token' => $token, 'role' => $u['role'] ?? 'player', 'new' => $isNew];
 }
+
+// ---------- mobile + password login ----------
+function pwOk(string $pw): void {
+  if (strlen($pw) < 6) fail('Password must be at least 6 characters');
+  if (strlen($pw) > 72) fail('Password is too long');
+}
+function newSession(int $uid): string {
+  $token = bin2hex(random_bytes(32));
+  q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 DAY)', [hash('sha256', $token), $uid]);
+  return $token;
+}
+// start a WhatsApp check: the app shows "MURUGAN VERIFY 123456" (sign up) or "MURUGAN RESET 123456" (forgot password)
+function waBegin(string $purpose, string $phone, array $extra = []): array {
+  $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+  if (!rateOk('wa:' . $phone, 6, 3600) || !rateOk('waip:' . $ip, 20, 3600)) fail('Too many tries. Please try again later.');
+  q("DELETE FROM wa_logins WHERE created_at < NOW() - INTERVAL 1 DAY");
+  q("DELETE FROM wa_logins WHERE want_phone = ? AND status = 'pending'", [$phone]);   // only the newest code works
+  do { $code = (string)random_int(100000, 999999); } while (q("SELECT 1 FROM wa_logins WHERE code = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE", [$code])->fetch());
+  $nonce = bin2hex(random_bytes(24));
+  q('INSERT INTO wa_logins (code, nonce_hash, purpose, want_phone, new_name, new_pass) VALUES (?, ?, ?, ?, ?, ?)',
+    [$code, hash('sha256', $nonce), $purpose, $phone, $extra['new_name'] ?? null, $extra['new_pass'] ?? null]);
+  return ['ok' => true, 'nonce' => $nonce, 'number' => WA_NUMBER, 'text' => 'MURUGAN ' . ($purpose === 'reset' ? 'RESET' : 'VERIFY') . ' ' . $code];
+}
