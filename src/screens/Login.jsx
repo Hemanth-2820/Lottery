@@ -45,6 +45,7 @@ export default function Login({ onLogin }) {
   const [ph, setPh] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState(''), [name, setName] = useState(''), [show, setShow] = useState(false)
   const [wa, setWa] = useState(null)               // {nonce, number, text, kind: 'verify'|'reset'}
   const [state, setState] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const [noPw, setNoPw] = useState(false)
   const [typing, setTyping] = useState(false), card = useRef(), [loggedPh, setLoggedPh] = useState('')
   const tm = useRef(), poll = useRef(), checking = useRef(false), firstRef = useRef()
   const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 3200) }
@@ -54,7 +55,7 @@ export default function Login({ onLogin }) {
   const openPkg = (w, pkg) => { window.location.href = 'intent://send?phone=' + w.number + '&text=' + encodeURIComponent(w.text) + '#Intent;scheme=whatsapp;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(waLink(w)) + ';end' }
   const openWa = w => { try { window.location.href = waLink(w) } catch { window.open(waLink(w), '_blank') } }
   const digits = ph.replace(/\D/g, '').slice(-10)
-  const go = m => { setMode(m); setPw(''); setPw2(''); setWa(null); setState(''); setTimeout(() => firstRef.current?.focus(), 150) }
+  const go = m => { setNoPw(false); setMode(m); setPw(''); setPw2(''); setWa(null); setState(''); setTimeout(() => firstRef.current?.focus(), 150) }
 
   const done = r => {
     setToken(r.token)
@@ -67,7 +68,7 @@ export default function Login({ onLogin }) {
   const pwErr = () => pw.length < 6 ? 'Password must be at least 6 characters' : pw !== pw2 ? 'Both passwords must match' : ''
   const call = (a, d, then) => { setBusy(true); api(a, d).then(then, x => say(x.message)).finally(() => setBusy(false)) }
 
-  const doLogin = () => phErr() || (pw ? call('login', { phone: digits, password: pw }, done) : 'Enter your password')
+  const doLogin = () => phErr() || (pw ? (setBusy(true), api('login', { phone: digits, password: pw }).then(done, x => { say(x.message); setNoPw(/no password/i.test(x.message)) }).finally(() => setBusy(false))) : 'Enter your password')
   const doSignup = () => (name.trim().length < 2 ? 'Enter your name' : '') || phErr() || pwErr() ||
     call('register', { name: name.trim(), phone: digits, password: pw }, r => { setWa({ ...r, kind: 'verify' }); setMode('wait'); if (!isAndroid) openWa(r) })
   const doForgot = () => phErr() || call('forgot', { phone: digits }, r => { setWa({ ...r, kind: 'reset' }); setMode('wait'); if (!isAndroid) openWa(r) })
@@ -154,6 +155,7 @@ export default function Login({ onLogin }) {
               {pwField(pw, setPw, 'Password', 'current-password')}
               <button type="button" className="mg-lnk mg-forgot" onClick={() => go('forgot')}>Forgot password?</button>
               <button className="mg-btn" disabled={busy}>{busy ? 'Logging in…' : <>Login <span>›</span></>}</button>
+              {noPw && <button type="button" className="mg-bizbtn mg-setpw" onClick={() => { setNoPw(false); go('signup') }}>🔑 Set password for this number</button>}
               <p className="mg-alt">New player? <button type="button" className="mg-lnk" onClick={() => go('signup')}>Create account</button></p>
             </form>
           ) : mode === 'walogin' ? (
@@ -199,7 +201,8 @@ export default function Login({ onLogin }) {
               </div>
               {isAndroid ? (<>
                 <button className="mg-btn mg-wa" onClick={() => openPkg(wa, 'com.whatsapp')}>{WA_ICON}Open WhatsApp</button>
-                <p className="mg-small mg-biz">Your number is on WhatsApp Business? <button type="button" className="mg-lnk" onClick={() => openPkg(wa, 'com.whatsapp.w4b')}>Open Business</button></p>
+                <p className="mg-small mg-biz">Your number is on WhatsApp Business?</p>
+                <button type="button" className="mg-bizbtn" onClick={() => openPkg(wa, 'com.whatsapp.w4b')}>{WA_ICON}Open WhatsApp Business</button>
               </>) : <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>}
               <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
               <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
