@@ -69,9 +69,9 @@ export default function Login({ onLogin }) {
 
   const doLogin = () => phErr() || (pw ? call('login', { phone: digits, password: pw }, done) : 'Enter your password')
   const doSignup = () => (name.trim().length < 2 ? 'Enter your name' : '') || phErr() || pwErr() ||
-    call('register', { name: name.trim(), phone: digits, password: pw }, r => { setWa({ ...r, kind: 'verify' }); setMode('wait'); openWa(r) })
-  const doForgot = () => phErr() || call('forgot', { phone: digits }, r => { setWa({ ...r, kind: 'reset' }); setMode('wait'); openWa(r) })
-  const doWa = () => phErr() || call('wa_login', { phone: digits }, r => { setWa({ ...r, kind: 'login' }); setMode('wait'); openWa(r) })
+    call('register', { name: name.trim(), phone: digits, password: pw }, r => { setWa({ ...r, kind: 'verify' }); setMode('wait'); if (!isAndroid) openWa(r) })
+  const doForgot = () => phErr() || call('forgot', { phone: digits }, r => { setWa({ ...r, kind: 'reset' }); setMode('wait'); if (!isAndroid) openWa(r) })
+  const doWa = () => phErr() || call('wa_login', { phone: digits }, r => { setWa({ ...r, kind: 'login' }); setMode('wait'); if (!isAndroid) openWa(r) })
   const doName = () => {
     const n = name.trim()
     if (n.length < 2) return 'Enter your name'
@@ -192,19 +192,18 @@ export default function Login({ onLogin }) {
             </form>
           ) : mode === 'wait' ? (
             <>
-              <p>WhatsApp opened with this message. Send it from <b>{fmt('91' + digits)}</b>.</p>
+              <p>{isAndroid ? <>Tap the WhatsApp that has <b>{fmt('91' + digits)}</b> and send this message:</> : <>WhatsApp opened with this message. Send it from <b>{fmt('91' + digits)}</b>.</>}</p>
               <div className="mg-chat">
                 <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>{wa && fmt(wa.number)}</small></div></div>
                 <div className="mg-bubble">{wa?.text}<span>✓✓</span></div>
               </div>
-              <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
-              {isAndroid ? (<>
-                <p className="mg-small mg-two">Have 2 WhatsApps? Open the one with <b>{fmt('91' + digits)}</b></p>
+              {isAndroid ? (
                 <div className="mg-two-btns">
                   <button className="mg-btn mg-wa" onClick={() => openPkg(wa, 'com.whatsapp')}>{WA_ICON}WhatsApp</button>
                   <button className="mg-btn mg-wa mg-wab" onClick={() => openPkg(wa, 'com.whatsapp.w4b')}>{WA_ICON}Business</button>
                 </div>
-              </>) : <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>}
+              ) : <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>}
+              <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
               <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
             </>
           ) : (
