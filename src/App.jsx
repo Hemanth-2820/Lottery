@@ -86,6 +86,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
         setWallet(res.user.wallet || 0)
         setHeld(res.user.held || 0)
         if (res.user.ref_used) setRefUsed(res.user.ref_used)
+        else { setRefUsed(''); try { localStorage.removeItem('l3ref:' + user) } catch {} }   // server is the truth (old accounts were removed)
         if (res.user.ref_code) {
           setMyRefCode(res.user.ref_code)
           try { localStorage.setItem('l3refcode:' + user, res.user.ref_code) } catch {}
