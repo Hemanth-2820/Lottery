@@ -110,3 +110,7 @@
 .mg-forgot{justify-self:end;font-size:13.5px;margin-top:-4px}
 .mg-alt{margin:2px 0 0!important;font-size:14px}
 .mg-form p{margin:0}
+.mg-form{grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
+.mg-form .mg-field,.mg-form .mg-btn{width:100%;min-width:0;box-sizing:border-box}
+.mg-form .mg-field input{width:0}
+.mg-login{box-sizing:border-box;max-width:100%}
