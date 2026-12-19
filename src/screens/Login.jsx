@@ -49,6 +49,9 @@ export default function Login({ onLogin }) {
   const tm = useRef(), poll = useRef(), checking = useRef(false), firstRef = useRef()
   const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 3200) }
   const waLink = w => 'https://wa.me/' + w.number + '?text=' + encodeURIComponent(w.text)
+  const isAndroid = /android/i.test(navigator.userAgent)
+  // Android: open a chosen app (normal WhatsApp or WhatsApp Business), for phones that have both
+  const openPkg = (w, pkg) => { window.location.href = 'intent://send?phone=' + w.number + '&text=' + encodeURIComponent(w.text) + '#Intent;scheme=whatsapp;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(waLink(w)) + ';end' }
   const openWa = w => { try { window.location.href = waLink(w) } catch { window.open(waLink(w), '_blank') } }
   const digits = ph.replace(/\D/g, '').slice(-10)
   const go = m => { setMode(m); setPw(''); setPw2(''); setWa(null); setState(''); setTimeout(() => firstRef.current?.focus(), 150) }
@@ -195,7 +198,13 @@ export default function Login({ onLogin }) {
                 <div className="mg-bubble">{wa?.text}<span>✓✓</span></div>
               </div>
               <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
-              <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>
+              {isAndroid ? (<>
+                <p className="mg-small mg-two">Have 2 WhatsApps? Open the one with <b>{fmt('91' + digits)}</b></p>
+                <div className="mg-two-btns">
+                  <button className="mg-btn mg-wa" onClick={() => openPkg(wa, 'com.whatsapp')}>{WA_ICON}WhatsApp</button>
+                  <button className="mg-btn mg-wa mg-wab" onClick={() => openPkg(wa, 'com.whatsapp.w4b')}>{WA_ICON}Business</button>
+                </div>
+              </>) : <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>}
               <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
             </>
           ) : (

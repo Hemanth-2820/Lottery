@@ -127,3 +127,9 @@
 .mg-tabs button:last-child svg{fill:currentColor;stroke:none}
 .mg-tabs button.on{background:linear-gradient(180deg,#ffe066,#ffb703);color:#3a1500;box-shadow:0 3px 10px rgba(255,183,3,.35)}
 .mg-tabs button:last-child.on{background:linear-gradient(180deg,#3ee07a,#16a34a);color:#fff;box-shadow:0 3px 10px rgba(22,163,74,.4)}
+/* phones with both WhatsApp and WhatsApp Business */
+.mg-two{margin:2px 0 -2px!important}
+.mg-two-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.mg-two-btns .mg-btn{font-size:15px;padding:0 8px;gap:6px;min-width:0}
+.mg-two-btns .mg-btn svg{width:20px;height:20px;flex:none}
+.mg-wab{background:linear-gradient(180deg,#25d0a0,#0e8a6a)!important}

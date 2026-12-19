@@ -31,7 +31,7 @@ foreach ($j['entry'] ?? [] as $e) foreach ($e['changes'] ?? [] as $c) foreach ($
   // the message must come from the same number the player typed in the app
   if ((string)$r['want_phone'] !== $from) {
     $w = (string)$r['want_phone'];
-    waText($from, 'This code is for +' . substr($w, 0, 2) . ' ' . substr($w, 2, 5) . ' ' . substr($w, 7) . ". Please send it from WhatsApp on that number.");
+    waText($from, "⚠️ You sent this from +" . substr($from, 0, 2) . ' ' . substr($from, 2, 5) . ' ' . substr($from, 7) . ", but the code is for +" . substr($w, 0, 2) . ' ' . substr($w, 2, 5) . ' ' . substr($w, 7) . ".\n\nIf you have 2 WhatsApps (normal + Business), open the one that has +" . substr($w, 0, 2) . ' ' . substr($w, 2, 5) . ' ' . substr($w, 7) . " and send the code from there.");
     continue;
   }
   $blocked = q('SELECT blocked FROM users WHERE phone = ?', [$from])->fetchColumn();
