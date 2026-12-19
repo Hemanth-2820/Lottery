@@ -29,7 +29,8 @@ try {
     $bad = fn($k) => (int)q('SELECT COUNT(*) FROM rate_hits WHERE k = ? AND at > NOW() - INTERVAL 15 MINUTE', [$k])->fetchColumn();
     if ($bad('pwbad:' . $phone) >= 8 || $bad('pwbadip:' . $ip) >= 30) fail('Too many wrong tries. Please wait 15 minutes or use Forgot password.', 429);
     $u = q("SELECT * FROM users WHERE phone = ? AND role = 'player'", [$phone])->fetch();
-    if (!$u || empty($u['pass_hash']) || !password_verify($pw, $u['pass_hash'])) {
+    if ($u && empty($u['pass_hash'])) fail('No password set for this number yet. Use the WhatsApp tab, or tap Forgot password to create one.');
+    if (!$u || !password_verify($pw, $u['pass_hash'])) {
       q('INSERT INTO rate_hits (k) VALUES (?), (?)', ['pwbad:' . $phone, substr('pwbadip:' . $ip, 0, 120)]);
       fail($u ? 'Wrong password. Try again or tap Forgot password.' : 'This number is not registered. Please create an account.');
     }
@@ -47,12 +48,33 @@ try {
     out(waBegin('reset', $phone));
   }
 
+  case 'wa_login': {         // {phone} -> code to send on WhatsApp; new numbers get an account (name asked after)
+    $phone = normPhone((string)arg('phone'));
+    if ($phone === '') fail('Enter a valid 10-digit mobile number');
+    $u = q("SELECT blocked FROM users WHERE phone = ?", [$phone])->fetch();
+    if ($u && !empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+    out(waBegin('login', $phone));
+  }
+
   case 'wa_check': {         // {nonce}: app asks every 2 s whether the WhatsApp message came
     $r = q("SELECT * FROM wa_logins WHERE nonce_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [hash('sha256', (string)arg('nonce'))])->fetch();
     if (!$r) fail('This request expired. Please start again.');
     if ($r['status'] === 'pending') out(['ok' => true, 'waiting' => true]);
     if ($r['status'] === 'used') fail('This request was already used. Please start again.');
     if ($r['purpose'] === 'reset') out(['ok' => true, 'reset' => true]);          // number proven: app now asks for the new password
+    if ($r['purpose'] === 'login') {
+      if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This request was already used. Please start again.');
+      $u = q("SELECT * FROM users WHERE phone = ?", [$r['phone']])->fetch();
+      if ($u && $u['role'] !== 'player') fail('Please use the admin login.');
+      if (!$u) {
+        do { $rc = 'L3' . randomCode(6); } while (q('SELECT 1 FROM users WHERE ref_code = ?', [$rc])->fetch());
+        q("INSERT INTO users (phone, role, ref_code) VALUES (?, 'player', ?)", [$r['phone'], $rc]);
+        $u = q('SELECT * FROM users WHERE id = ?', [db()->lastInsertId()])->fetch();
+        toOwner('New player: +' . $r['phone'], mailHtml('New player joined', esc('+' . $r['phone']), ['Signed up with WhatsApp just now.']));
+      }
+      if (!empty($u['blocked'])) fail('Your account is blocked. Please contact support.', 403);
+      out(['ok' => true, 'token' => newSession((int)$u['id']), 'role' => 'player', 'new' => empty($u['name']), 'name' => (string)$u['name'], 'phone' => '+' . $r['phone']]);
+    }
     if ($r['purpose'] !== 'verify') fail('Please start again.');
     if (q("UPDATE wa_logins SET status = 'used' WHERE id = ? AND status = 'verified'", [$r['id']])->rowCount() < 1) fail('This request was already used. Please start again.');
     if (q('SELECT 1 FROM users WHERE phone = ?', [$r['phone']])->fetch()) fail('This number is already registered. Please login.');

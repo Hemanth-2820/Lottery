@@ -45,7 +45,7 @@ export default function Login({ onLogin }) {
   const [ph, setPh] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState(''), [name, setName] = useState(''), [show, setShow] = useState(false)
   const [wa, setWa] = useState(null)               // {nonce, number, text, kind: 'verify'|'reset'}
   const [state, setState] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const [typing, setTyping] = useState(false), card = useRef()
+  const [typing, setTyping] = useState(false), card = useRef(), [loggedPh, setLoggedPh] = useState('')
   const tm = useRef(), poll = useRef(), checking = useRef(false), firstRef = useRef()
   const say = m => { setMsg(m); clearTimeout(tm.current); tm.current = setTimeout(() => setMsg(''), 3200) }
   const waLink = w => 'https://wa.me/' + w.number + '?text=' + encodeURIComponent(w.text)
@@ -55,6 +55,7 @@ export default function Login({ onLogin }) {
 
   const done = r => {
     setToken(r.token)
+    if (r.new && !r.name) { setLoggedPh(r.phone); setName(''); setMode('name'); setTimeout(() => firstRef.current?.focus(), 300); return }
     try { r.name ? localStorage.setItem('l3name', r.name) : localStorage.removeItem('l3name') } catch {}
     setState('ok'); setTimeout(() => onLogin(r.phone), 1200)
   }
@@ -67,6 +68,16 @@ export default function Login({ onLogin }) {
   const doSignup = () => (name.trim().length < 2 ? 'Enter your name' : '') || phErr() || pwErr() ||
     call('register', { name: name.trim(), phone: digits, password: pw }, r => { setWa({ ...r, kind: 'verify' }); setMode('wait'); openWa(r) })
   const doForgot = () => phErr() || call('forgot', { phone: digits }, r => { setWa({ ...r, kind: 'reset' }); setMode('wait'); openWa(r) })
+  const doWa = () => phErr() || call('wa_login', { phone: digits }, r => { setWa({ ...r, kind: 'login' }); setMode('wait'); openWa(r) })
+  const doName = () => {
+    const n = name.trim()
+    if (n.length < 2) return 'Enter your name'
+    setBusy(true)
+    api('set_name', { name: n }).then(() => {
+      try { localStorage.setItem('l3name', n) } catch {}
+      setState('ok'); setTimeout(() => onLogin(loggedPh), 1000)
+    }, x => say(x.message)).finally(() => setBusy(false))
+  }
   const doNewPw = () => pwErr() || call('reset_set', { nonce: wa.nonce, password: pw }, done)
 
   // ask the server every 2 s (and right away when the player comes back from WhatsApp)
@@ -77,7 +88,7 @@ export default function Login({ onLogin }) {
       if (r.waiting) return
       clearInterval(poll.current)
       if (r.reset) { setPw(''); setPw2(''); setMode('newpw'); setTimeout(() => firstRef.current?.focus(), 300) } else done(r)
-    }, x => { clearInterval(poll.current); say(x.message); go(wa.kind === 'reset' ? 'forgot' : 'signup') }).finally(() => { checking.current = false })
+    }, x => { clearInterval(poll.current); say(x.message); go(wa.kind === 'reset' ? 'forgot' : wa.kind === 'login' ? 'walogin' : 'signup') }).finally(() => { checking.current = false })
   }
   useEffect(() => {
     if (mode !== 'wait' || !wa) return
@@ -87,15 +98,15 @@ export default function Login({ onLogin }) {
     return () => { clearInterval(poll.current); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis) }
   }, [mode, wa])
 
-  const title = state === 'ok' ? 'Vetrivel!' : { login: 'Login', signup: 'Create account', forgot: 'Forgot password', wait: 'Send on WhatsApp', newpw: 'New password' }[mode]
+  const title = state === 'ok' ? 'Vetrivel!' : { login: 'Login', walogin: 'Login', name: 'Your name', signup: 'Create account', forgot: 'Forgot password', wait: 'Send on WhatsApp', newpw: 'New password' }[mode]
   const phoneField = <label className="mg-field">{PH_ICON}<span className="mg-cc">+91</span>
-    <input ref={mode === 'signup' ? undefined : firstRef} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} placeholder="Mobile number" value={ph} onChange={e => setPh(e.target.value.replace(/[^\d ]/g, ''))} aria-label="Mobile number" /></label>
+    <input ref={mode === 'signup' || mode === 'name' ? undefined : firstRef} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={14} placeholder="Mobile number" value={ph} onChange={e => setPh(e.target.value.replace(/[^\d ]/g, ''))} aria-label="Mobile number" /></label>
   const pwField = (v, set, ph2, ac, ref) => <label className="mg-field">{KEY_ICON}
     <input ref={ref} type={show ? 'text' : 'password'} autoComplete={ac} maxLength={72} placeholder={ph2} value={v} onChange={e => set(e.target.value)} aria-label={ph2} />
     <button type="button" className="mg-eye" onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button></label>
 
   // while typing (and on the longer forms) the big pictures fold away so the form sits at the top, above the keyboard
-  const compact = typing || (mode !== 'login' && mode !== 'wait')
+  const compact = typing || !['login', 'walogin', 'wait'].includes(mode)
   const onFocus = e => {
     if (e.target.tagName !== 'INPUT') return
     setTyping(true)
@@ -132,11 +143,32 @@ export default function Login({ onLogin }) {
           <div className="mg-title"><span className="lf">❧</span><b>{title}</b><span className="lf r">❧</span></div>
           {mode === 'login' ? (
             <form className="mg-form" onSubmit={e => run(doLogin, e)} noValidate>
+              <div className="mg-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => mode !== 'login' && go('login')}>{KEY_ICON}Password</button>
+                <button type="button" role="tab" aria-selected={mode === 'walogin'} className={mode === 'walogin' ? 'on' : ''} onClick={() => mode !== 'walogin' && go('walogin')}>{WA_ICON}WhatsApp</button>
+              </div>
               {phoneField}
               {pwField(pw, setPw, 'Password', 'current-password')}
               <button type="button" className="mg-lnk mg-forgot" onClick={() => go('forgot')}>Forgot password?</button>
               <button className="mg-btn" disabled={busy}>{busy ? 'Logging in…' : <>Login <span>›</span></>}</button>
               <p className="mg-alt">New player? <button type="button" className="mg-lnk" onClick={() => go('signup')}>Create account</button></p>
+            </form>
+          ) : mode === 'walogin' ? (
+            <form className="mg-form" onSubmit={e => run(doWa, e)} noValidate>
+              <div className="mg-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => mode !== 'login' && go('login')}>{KEY_ICON}Password</button>
+                <button type="button" role="tab" aria-selected={mode === 'walogin'} className={mode === 'walogin' ? 'on' : ''} onClick={() => mode !== 'walogin' && go('walogin')}>{WA_ICON}WhatsApp</button>
+              </div>
+              {phoneField}
+              <button className="mg-btn mg-wa" disabled={busy}>{busy ? 'Please wait…' : <>{WA_ICON}Login with WhatsApp</>}</button>
+              <p className="mg-small">WhatsApp opens with a code. Just tap send from this number. No password needed.</p>
+              <p className="mg-alt">New player? <button type="button" className="mg-lnk" onClick={() => go('signup')}>Create account</button></p>
+            </form>
+          ) : mode === 'name' ? (
+            <form className="mg-form" onSubmit={e => run(doName, e)} noValidate>
+              <p>Welcome to Murugan! 🙏 What should we call you?</p>
+              <label className="mg-field">{USER_ICON}<input ref={firstRef} type="text" autoComplete="name" maxLength={40} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} aria-label="Your name" /></label>
+              <button className="mg-btn" disabled={busy}>{busy ? 'Saving…' : <>Continue <span>›</span></>}</button>
             </form>
           ) : mode === 'signup' ? (
             <form className="mg-form" onSubmit={e => run(doSignup, e)} noValidate>
@@ -164,7 +196,7 @@ export default function Login({ onLogin }) {
               </div>
               <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
               <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>
-              <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : 'signup')}>Start again</button></p>
+              <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
             </>
           ) : (
             <form className="mg-form" onSubmit={e => run(doNewPw, e)} noValidate>

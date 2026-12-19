@@ -21,11 +21,11 @@ foreach ($j['entry'] ?? [] as $e) foreach ($e['changes'] ?? [] as $c) foreach ($
   $from = preg_replace('/\D/', '', (string)($m['from'] ?? ''));
   $text = strtoupper((string)($m['text']['body'] ?? ''));
   if ($from === '') continue;
-  if (!preg_match('/(VERIFY|RESET)\D*(\d{6})/', $text, $mm)) {
-    waText($from, "🙏 Vetrivel! Open the Murugan app to login. New here? Tap \"Create account\".");
+  if (!preg_match('/(LOGIN|VERIFY|RESET)\D*(\d{6})/', $text, $mm)) {
+    waText($from, "🙏 Vetrivel! Open the Murugan app to login.");
     continue;
   }
-  $purpose = $mm[1] === 'RESET' ? 'reset' : 'verify';
+  $purpose = strtolower($mm[1]);
   $r = q("SELECT * FROM wa_logins WHERE code = ? AND purpose = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 15 MINUTE ORDER BY id DESC LIMIT 1", [$mm[2], $purpose])->fetch();
   if (!$r) { waText($from, 'This code has expired. Please open the Murugan app and try again.'); continue; }
   // the message must come from the same number the player typed in the app
@@ -39,6 +39,6 @@ foreach ($j['entry'] ?? [] as $e) foreach ($e['changes'] ?? [] as $c) foreach ($
   q("UPDATE wa_logins SET status = 'verified', phone = ?, verified_at = NOW() WHERE id = ? AND status = 'pending'", [$from, $r['id']]);
   waText($from, $purpose === 'reset'
     ? "✅ Number verified! Go back to the Murugan app and set your new password. 🔑\nIf this wasn't you, ignore this message."
-    : "✅ Number verified! Go back to the Murugan app. Your account is ready. 🍀");
+    : ($purpose === 'login' ? "✅ Login successful! Go back to the Murugan app. 🍀" : "✅ Number verified! Go back to the Murugan app. Your account is ready. 🍀"));
 }
 http_response_code(200); echo 'ok';

@@ -120,3 +120,10 @@
 #mgl.compact .mg-hero,#mgl.compact .mg-cards,#mgl.compact .mg-badge{display:none}
 #mgl.compact .mg-login{margin-top:12px}
 #mgl.compact .mg-col{padding-bottom:40vh}
+/* Password | WhatsApp switch */
+.mg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:rgba(20,4,50,.55);border:1px solid rgba(226,123,255,.35)}
+.mg-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;border:0;border-radius:12px;background:none;color:#d9c8ff;font:inherit;font-size:14px;font-weight:800;cursor:pointer;transition:background .2s,color .2s}
+.mg-tabs button svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.mg-tabs button:last-child svg{fill:currentColor;stroke:none}
+.mg-tabs button.on{background:linear-gradient(180deg,#ffe066,#ffb703);color:#3a1500;box-shadow:0 3px 10px rgba(255,183,3,.35)}
+.mg-tabs button:last-child.on{background:linear-gradient(180deg,#3ee07a,#16a34a);color:#fff;box-shadow:0 3px 10px rgba(22,163,74,.4)}

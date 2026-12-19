@@ -387,5 +387,5 @@ function waBegin(string $purpose, string $phone, array $extra = []): array {
   $nonce = bin2hex(random_bytes(24));
   q('INSERT INTO wa_logins (code, nonce_hash, purpose, want_phone, new_name, new_pass) VALUES (?, ?, ?, ?, ?, ?)',
     [$code, hash('sha256', $nonce), $purpose, $phone, $extra['new_name'] ?? null, $extra['new_pass'] ?? null]);
-  return ['ok' => true, 'nonce' => $nonce, 'number' => WA_NUMBER, 'text' => 'MURUGAN ' . ($purpose === 'reset' ? 'RESET' : 'VERIFY') . ' ' . $code];
+  return ['ok' => true, 'nonce' => $nonce, 'number' => WA_NUMBER, 'text' => 'MURUGAN ' . strtoupper($purpose) . ' ' . $code];
 }
