@@ -196,7 +196,7 @@ export default function Login({ onLogin }) {
             <>
               <p>{isAndroid ? <>Open WhatsApp on <b>{fmt('91' + digits)}</b> and send this message:</> : <>WhatsApp opened with this message. Send it from <b>{fmt('91' + digits)}</b>.</>}</p>
               <div className="mg-chat">
-                <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>{wa && fmt(wa.number)}</small></div></div>
+                <div className="mg-chat-hd"><span className="mg-chat-av">M</span><div><b>Murugan</b><small>Official</small></div></div>
                 <div className="mg-bubble">{wa?.text}<span>✓✓</span></div>
               </div>
               {isAndroid ? (<>
@@ -205,7 +205,7 @@ export default function Login({ onLogin }) {
                 <button type="button" className="mg-bizbtn" onClick={() => openPkg(wa, 'com.whatsapp.w4b')}>{WA_ICON}Open WhatsApp Business</button>
               </>) : <button className="mg-btn mg-wa" onClick={() => openWa(wa)}>Open WhatsApp again <span>›</span></button>}
               <p className="mg-wait"><i className="mg-spin" />{state === 'ok' ? 'Verified!' : 'Waiting for your WhatsApp message…'}</p>
-              <p className="mg-small">WhatsApp didn't open? Send <b>{wa?.text}</b> to <b>{wa && fmt(wa.number)}</b> · <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
+              <p className="mg-small">WhatsApp didn't open? <button type="button" className="mg-lnk" onClick={() => go(wa?.kind === 'reset' ? 'forgot' : wa?.kind === 'login' ? 'walogin' : 'signup')}>Start again</button></p>
             </>
           ) : (
             <form className="mg-form" onSubmit={e => run(doNewPw, e)} noValidate>
