@@ -13,6 +13,7 @@ const Home = memo(HomeS, same), Play = memo(PlayS, same), Result = memo(ResultS,
 import { ballHTML, fly } from './components/Ball.jsx'
 import { LOGO } from './art.js'
 import { useAnimatedNumber, useNow, useStateRef } from './hooks/hooks.js'
+import { enablePush, pushState } from './lib/push.js'
 import useSkies from './hooks/useSkies.js'
 import { CLOSE, PRICE, current, dayKey, hrs, inr, ist, latestSlot, lbl, past, perms, resolveShow, resultOf, settle, sh12, slotKey, stakePrice, wait } from './lib/lottery.js'
 import { api, isLive } from './lib/api.js'
@@ -172,6 +173,44 @@ export default function App({ user = 'player@example.com', onLogout }) {
   useSkies(stRef)
 
   const show = resolveShow(sel)
+  // ---------- bell + phone notifications ----------
+  const [notifs, setNotifs] = useState([]), [unread, setUnread] = useState(0), [pState, setPState] = useState(() => pushState())
+  const [askPush, setAskPush] = useState(false)
+  const loadNotifs = () => { if (isLive) api('notifs').then(r => { setNotifs(r.items || []); setUnread(r.unread || 0) }, () => {}) }
+  const openTab = tab => {
+    if (tab === 'wallet') setSheet('w')
+    else if (tab === 'refer') setSheet('r')
+    else { setSheet(null); go(tab === 'tickets' ? 'tix' : tab === 'res' ? 'res' : 'home') }
+  }
+  const openBell = () => {
+    setSheet('n')
+    if (unread) { setUnread(0); setNotifs(n => n.map(x => ({ ...x, seen: true }))); api('notifs_read').catch(() => {}) }
+  }
+  const turnOnPush = async () => {
+    setAskPush(false)
+    try { const p = await enablePush(true); setPState(p); toast(p === 'granted' ? '🔔 Alerts are on. You will get your wins and results on this phone' : p === 'denied' ? 'Alerts are blocked. You can turn them on in phone Settings' : 'This phone does not support alerts') }
+    catch { toast('Could not turn on alerts. Please try again') }
+  }
+  useEffect(() => {
+    if (!isLive) return
+    loadNotifs()
+    const iv = setInterval(loadNotifs, 60000)
+    const vis = () => { if (!document.hidden) loadNotifs() }
+    document.addEventListener('visibilitychange', vis)
+    // already allowed on this phone: register again quietly (new login, new keys); not asked yet: offer after a moment
+    if (pushState() === 'granted') enablePush(false).catch(() => {})
+    let t
+    if (pushState() === 'default') { let later = 0; try { later = +localStorage.getItem('l3pushLater') || 0 } catch {} if (Date.now() - later > 3 * 864e5) t = setTimeout(() => setAskPush(true), 4000) }
+    // messages from the service worker: a new alert came, or a notification was tapped while the app was open
+    const onMsg = e => { if (e.data?.type === 'notif') loadNotifs(); if (e.data?.type === 'open') { loadNotifs(); openTab(e.data.tab) } }
+    navigator.serviceWorker?.addEventListener('message', onMsg)
+    // opened by tapping a notification while the app was closed
+    const tab = new URLSearchParams(location.search).get('tab')
+    if (tab) { setTimeout(() => openTab(tab), 600); history.replaceState(null, '', location.pathname) }
+    return () => { clearInterval(iv); clearTimeout(t); document.removeEventListener('visibilitychange', vis); navigator.serviceWorker?.removeEventListener('message', onMsg) }
+  }, [])
+  const ago = s => { const m = Math.max(0, Math.round((Date.now() - new Date(s.replace(' ', 'T') + '+05:30')) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago' }
+
   const toast = m => { setToastS({ m, on: true }); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToastS(t => ({ ...t, on: false })), 2200) }
   const changeWallet = v => { setWallet(v); setHit(x => x + 1) }
 
@@ -324,6 +363,7 @@ export default function App({ user = 'player@example.com', onLogout }) {
           <small>{st === 'home' ? ist().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : st === 'res' ? 'Checked line by line' : st === 'tix' ? tickets.length + ' tickets' : show.d.lot + ' · ' + lbl(show.d.h) + ' draw' + (show.left <= CLOSE ? ' · CLOSED' : '')}</small>
           <b id="ttl">{st === 'home' ? <span className="brand"><img alt="" src={import.meta.env.BASE_URL + 'app-logo.png'} /><span>MURUGAN</span></span> : TTL[st]}</b>
         </div>
+        <button className={'bell' + (unread ? ' has' : '')} aria-label={unread ? unread + ' new alerts' : 'Alerts'} onClick={openBell}><span>🔔</span>{unread > 0 && <i>{unread > 9 ? '9+' : unread}</i>}</button>
         <button className="gift-chip" aria-label="Refer and earn" onClick={() => setSheet('r')}><span>🎁</span><b>₹{BONUS}</b></button>
         <button key={hit} className={'bal gl' + (hit ? ' hit' : '')} aria-label="Wallet" onClick={() => setSheet('w')}><i>₹</i><span>{Math.round(walletShown).toLocaleString('en-IN')}</span><em>+</em></button>
       </div>
@@ -390,6 +430,21 @@ export default function App({ user = 'player@example.com', onLogout }) {
         }} />
       </div>
 
+      <div className={'sheet tall' + (sheet === 'n' ? ' on' : '')}>
+        <h3>Alerts</h3>
+        {pState === 'default' && <button className="pay wide push-on" onClick={turnOnPush}>🔔 Turn on phone alerts</button>}
+        {pState === 'denied' && <p className="push-tip">Phone alerts are blocked. To get them: phone <b>Settings → Apps → Murugan (or Chrome) → Notifications → Allow</b>.</p>}
+        {pState === 'unsupported' && /iphone|ipad/i.test(navigator.userAgent) && <p className="push-tip">On iPhone, add Murugan to your <b>Home Screen</b> (Share → Add to Home Screen) and open it from there to get alerts.</p>}
+        <div className="nlist">
+          {notifs.length === 0 && <p className="nempty">No alerts yet. Your wins, results and wallet updates will show here.</p>}
+          {notifs.map(n => (
+            <button key={n.id} className={'nitem' + (n.seen ? '' : ' new')} onClick={() => openTab(n.tab)}>
+              <b>{n.title}</b>{n.body && <span>{n.body}</span>}<small>{ago(n.created_at)}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className={'sheet' + (sheet === 'p' ? ' on' : '')}>
         <h3>Profile</h3>
         <div className="pcard">
@@ -412,6 +467,16 @@ export default function App({ user = 'player@example.com', onLogout }) {
 
       <canvas id="fx" ref={fxRef} />
       <div className={'toast' + (toastS.on ? ' on' : '')}>{toastS.m}</div>
+      {askPush && pState === 'default' && !sheet && (
+        <div className="push-ask gl">
+          <span className="pa-ic">🔔</span>
+          <div><b>Get alerts on this phone</b><small>Wins, results and wallet updates, even when the app is closed.</small></div>
+          <div className="pa-btns">
+            <button className="pa-yes" onClick={turnOnPush}>Turn on</button>
+            <button className="pa-no" onClick={() => { setAskPush(false); try { localStorage.setItem('l3pushLater', Date.now()) } catch {} }}>Later</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

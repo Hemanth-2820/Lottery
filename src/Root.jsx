@@ -5,7 +5,8 @@ import InstallGate, { mustInstall } from './screens/InstallGate.jsx'
 import Splash from './screens/Splash.jsx'
 import { applyConfig } from './lib/lottery.js'
 import { setBonus } from './screens/Refer.jsx'
-import { api, LIVE, getToken } from './lib/api.js'
+import { api, LIVE, getToken, setToken } from './lib/api.js'
+import { disablePush } from './lib/push.js'
 
 // Flow:
 // 0. On opening / refreshing: plays the 3D prize wheel onboarding splash screen (tap to skip).
@@ -32,7 +33,10 @@ export default function Root() {
     try { localStorage.setItem('l3user', email) } catch { /* private mode */ }
     setUser(email)
   }
-  const logout = () => {
+  const logout = async () => {
+    // stop this phone getting the old player's alerts, end the session on the server, then clear
+    if (getToken()) { await disablePush(); await Promise.race([api('logout').catch(() => {}), new Promise(r => setTimeout(r, 1500))]) }
+    setToken('')
     try { localStorage.removeItem('l3user'); localStorage.removeItem('l3name') } catch { /* private mode */ }
     setUser(null)
   }

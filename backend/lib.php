@@ -145,6 +145,7 @@ function mailShell(string $hero, string $inner, string $preheader = ''): string 
 
 // $title: heading · $big: amount or word · $lines: details ("Label: value" / "Label <b>value</b>" become rows) · $color: #16c784 good, #ff5c7a problem, else gold
 function mailHtml(string $title, string $big, array $lines = [], string $color = '#ffd700'): string {
+  $GLOBALS['LASTMAIL'] = [$title, $big, $lines];
   $c = strtolower($color); $kind = $c === '#16c784' ? 'good' : ($c === '#ff5c7a' ? 'bad' : 'info');
   $acc = ['good' => '#2ee59d', 'bad' => '#ff6b8a', 'info' => '#ffd23f'][$kind];
   $tag = ['good' => '✦ GREAT NEWS ✦', 'bad' => '✦ UPDATE ✦', 'info' => '✦ NOTIFICATION ✦'][$kind];
@@ -237,24 +238,32 @@ function mailLater(string $to, string $subject, string $html): void {
     @set_time_limit(120); foreach ((array)$MAILQ as [$t, $s, $h]) { try { mailSend($t, $s, $h); } catch (Throwable $e) { error_log('mail: ' . $e->getMessage()); } }
   }); }
 }
-function toPlayer(int $uid, string $subject, string $html): void {
+// every player update: email (if they have one) + bell item + phone notification
+function toPlayer(int $uid, string $subject, string $html, string $tab = 'wallet'): void {
   $e = q('SELECT email FROM users WHERE id = ?', [$uid])->fetchColumn(); if ($e) mailLater($e, $subject, $html);
+  [, $big, $lines] = $GLOBALS['LASTMAIL'] ?? ['', '', []];
+  $body = trim(html_entity_decode(strip_tags(implode(' · ', array_filter((array)$lines))), ENT_QUOTES, 'UTF-8'));
+  notify($uid, $subject, str_replace(['You will get an email as soon as it is added to your wallet.', 'reply with a screenshot of the payment'], ['We will tell you as soon as it is added to your wallet.', 'contact support with a screenshot of the payment'], $body), $tab);
 }
 function toOwner(string $subject, string $html): void { mailLater(alertEmail(), $subject, $html); }
 
-// emails after a result is published: $wins = list of [user_id, code, won, held]
-function mailResult(string $lot, int $h, string $digits, array $wins): void {
-  $dn = drawName($lot, $h); $min = winMailMin(); $big = [];
-  foreach ($wins as [$uid, $code, $won, $held]) {
-    if ($won > 0 && $won >= $min) toPlayer($uid, "You won " . rs($won) . " in $dn 🎉", mailHtml('Congratulations, you won!', rs($won), ["$dn result: <b>$digits</b>", "Ticket <b>" . esc($code) . "</b>", 'The money is already in your wallet.'], '#16c784'));
+// after a result is published: wins + a result alert to everyone who had a ticket in that draw
+function mailResult(string $lot, int $h, string $digits, array $wins, string $day = ''): void {
+  $dn = drawName($lot, $h); $big = []; $won = [];
+  foreach ($wins as [$uid, $code, $w, $held]) {
+    if ($w > 0) { toPlayer($uid, "You won " . rs($w) . " in $dn 🎉", mailHtml('Congratulations, you won!', rs($w), ["$dn result: <b>$digits</b>", "Ticket <b>" . esc($code) . "</b>", 'The money is already in your wallet.'], '#16c784'), 'tickets'); $won[$uid] = 1; }
     if ($held > 0) {
-      toPlayer($uid, "Big win " . rs($held) . " in $dn 🏆", mailHtml('Big win! 🏆', rs($held), ["$dn result: <b>$digits</b>", "Ticket <b>" . esc($code) . "</b>", 'Wins this big are checked by the owner. You will get an email as soon as it is added to your wallet.'], '#16c784'));
-      $big[] = esc($code) . ' · ' . rs($held);
+      toPlayer($uid, "Big win " . rs($held) . " in $dn 🏆", mailHtml('Big win! 🏆', rs($held), ["$dn result: <b>$digits</b>", "Ticket <b>" . esc($code) . "</b>", 'Wins this big are checked by the owner. You will get an email as soon as it is added to your wallet.'], '#16c784'), 'tickets');
+      $big[] = esc($code) . ' · ' . rs($held); $won[$uid] = 1;
     }
   }
+  if ($day !== '') foreach (q('SELECT DISTINCT user_id FROM tickets WHERE day = ? AND lot = ? AND h = ?', [$day, $lot, $h])->fetchAll(PDO::FETCH_COLUMN) as $uid)
+    if (empty($won[(int)$uid])) notify((int)$uid, "$dn result: $digits", 'No win this time. Better luck in the next draw! 🍀', 'tickets');
   if ($big) toOwner('Big win to approve: ' . count($big) . " in $dn", mailHtml('Big win waiting for you', count($big) . ' ticket' . (count($big) > 1 ? 's' : ''), array_merge(["$dn result: <b>$digits</b>"], $big, ['Open Admin → Big wins to approve or reject.'])));
 }
 
+
+require_once __DIR__ . '/push.php';
 
 // ===== Referral + withdrawal rules =====
 defined('REF_EVERY')    or define('REF_EVERY', 5);      // inviter gets REF_BONUS for every 5 friends who join

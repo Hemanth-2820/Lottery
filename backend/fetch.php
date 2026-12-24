@@ -120,7 +120,7 @@ function publish(string $day, string $lot, int $h, string $d, string $full = '')
     $n++; $paid += $won; $held += $hd;
   }
   db()->commit();
-  mailResult($lot, $h, $d, $wins);
+  mailResult($lot, $h, $d, $wins, $day);
   return "PUBLISHED, tickets $n, paid ₹$paid, waiting approval ₹$held";
 }
 

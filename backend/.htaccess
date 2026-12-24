@@ -1,4 +1,4 @@
-<FilesMatch "^(config|lib)\.php$|\.sql$">
+<FilesMatch "^(config|lib|push|push_keys|wa_config)\.php$|\.sql$">
   Require all denied
 </FilesMatch>
 RewriteEngine On

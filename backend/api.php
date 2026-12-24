@@ -117,6 +117,36 @@ try {
     out(['ok' => true]);
   }
 
+  // ---------- notifications: bell list + phone push ----------
+  case 'push_key': out(['ok' => true, 'key' => vapid()['pub']]);
+
+  case 'push_sub': {         // {endpoint, keys:{p256dh, auth}} from the phone
+    $u = user(); $ep = (string)arg('endpoint'); $k = (array)arg('keys', []);
+    if (!preg_match('#^https://[^\s]{10,480}$#', $ep) || empty($k['p256dh']) || empty($k['auth'])) fail('Bad subscription');
+    q('DELETE FROM push_subs WHERE endpoint_hash = ?', [hash('sha256', $ep)]);
+    q('INSERT INTO push_subs (user_id, endpoint, endpoint_hash, p256dh, auth) VALUES (?,?,?,?,?)', [$u['id'], $ep, hash('sha256', $ep), substr((string)$k['p256dh'], 0, 120), substr((string)$k['auth'], 0, 40)]);
+    if ((int)q('SELECT COUNT(*) FROM push_subs WHERE user_id = ?', [$u['id']])->fetchColumn() > 5)   // keep the newest 5 phones
+      q('DELETE FROM push_subs WHERE user_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM push_subs WHERE user_id = ? ORDER BY id DESC LIMIT 5) t)', [$u['id'], $u['id']]);
+    out(['ok' => true]);
+  }
+
+  case 'push_unsub': {
+    $u = user(); q('DELETE FROM push_subs WHERE user_id = ? AND endpoint_hash = ?', [$u['id'], hash('sha256', (string)arg('endpoint'))]);
+    out(['ok' => true]);
+  }
+
+  case 'notifs': {           // bell: newest 50 + unread count
+    $u = user();
+    $rows = q('SELECT id, title, body, tab, created_at, read_at IS NOT NULL AS seen FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 50', [$u['id']])->fetchAll();
+    foreach ($rows as &$r) { $r['id'] = (int)$r['id']; $r['seen'] = (bool)$r['seen']; } unset($r);
+    out(['ok' => true, 'items' => $rows, 'unread' => (int)q('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', [$u['id']])->fetchColumn()]);
+  }
+
+  case 'notifs_read': {
+    $u = user(); q('UPDATE notifications SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL', [$u['id']]);
+    out(['ok' => true]);
+  }
+
   case 'set_name': {         // player saves their profile name
     $u = user();
     $n = trim(preg_replace('/\s+/', ' ', (string)arg('name')));
@@ -293,8 +323,8 @@ try {
     if ($paid) addMoney((int)$r['id'], REF_BONUS, 'bonus', 'REF-' . $n);   // inviter gets the bonus for every REF_EVERY friends
     db()->commit();
     $fr = esc(maskWho($u));
-    if ($paid) mailLater((string)$r['email'], 'Bonus ' . rs(REF_BONUS) . ' added – ' . $n . ' friends joined', mailHtml('Invite bonus added', rs(REF_BONUS), [$n . ' friends have joined with your code. ' . rs(REF_BONUS) . ' is in your wallet.', 'Invite ' . REF_EVERY . ' more for another ' . rs(REF_BONUS) . '.'], '#16c784'));
-    else mailLater((string)$r['email'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', $fr, [($n % REF_EVERY) . ' of ' . REF_EVERY . ' friends joined. ' . (REF_EVERY - $n % REF_EVERY) . ' more to get ' . rs(REF_BONUS) . '.']));
+    if ($paid) toPlayer((int)$r['id'], 'Bonus ' . rs(REF_BONUS) . ' added – ' . $n . ' friends joined', mailHtml('Invite bonus added', rs(REF_BONUS), [$n . ' friends have joined with your code. ' . rs(REF_BONUS) . ' is in your wallet.', 'Invite ' . REF_EVERY . ' more for another ' . rs(REF_BONUS) . '.'], '#16c784'));
+    else toPlayer((int)$r['id'], 'Your friend joined ' . BRAND, mailHtml('A friend used your code', $fr, [($n % REF_EVERY) . ' of ' . REF_EVERY . ' friends joined. ' . (REF_EVERY - $n % REF_EVERY) . ' more to get ' . rs(REF_BONUS) . '.']), 'refer');
     out(['ok' => true, 'bonus' => 0, 'count' => $n % REF_EVERY, 'every' => REF_EVERY]);
   }
 
@@ -361,7 +391,7 @@ try {
       $paid += $won; $heldTot += $held; $n++;
     }
     db()->commit();
-    mailResult($lot, $h, $d, $wins);
+    mailResult($lot, $h, $d, $wins, $day);
     out(['ok' => true, 'tickets' => $n, 'paid' => $paid, 'held_for_approval' => $heldTot]);
   }
 
